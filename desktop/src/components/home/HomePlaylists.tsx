@@ -6,6 +6,7 @@ import { useHomeDiscovery } from '../../lib/home-discovery';
 import { Cloud, Music, Play } from '../../lib/icons';
 import { armLikesContinuation } from '../../lib/queue-continuation';
 import { useAuthStore } from '../../stores/auth';
+import { useListeningHistory } from '../../stores/listening-history';
 import { shuffleArray, type Track, usePlayerStore } from '../../stores/player';
 import { TrackCard } from '../music/TrackCard';
 import { HorizontalScroll } from '../ui/HorizontalScroll';
@@ -67,6 +68,7 @@ export const HomePlaylists = memo(function HomePlaylists({
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const play = usePlayerStore((s) => s.play);
+  const recentlyPlayedTracks = useListeningHistory((s) => s.tracks);
   const { likedLoading, shelves, week } = useHomeDiscovery();
 
   const pool = useMemo(() => {
@@ -79,7 +81,6 @@ export const HomePlaylists = memo(function HomePlaylists({
   const featuredTrack = pool[0] ?? null;
   const collageTracks = useMemo(() => pool.slice(1, 5), [pool]);
   const extraPickTracks = useMemo(() => pool.slice(4, 12), [pool]);
-  const recentlyPlayedTracks = useMemo(() => pool.slice(0, 14), [pool]);
 
   const collageArtistName =
     collageTracks[0]?.user?.username || featuredTrack?.user?.username || 'SoundCloud';
@@ -96,7 +97,7 @@ export const HomePlaylists = memo(function HomePlaylists({
     }
   };
 
-  if (likedLoading && pool.length === 0) {
+  if (likedLoading && pool.length === 0 && recentlyPlayedTracks.length === 0) {
     return (
       <section aria-hidden className="space-y-8 animate-pulse">
         <div className="flex gap-4 overflow-hidden">

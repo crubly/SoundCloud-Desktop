@@ -2,19 +2,97 @@ name: Build Desktop (Windows + macOS, unsigned)
 
 on:
   workflow_dispatch:
+    inputs:
+      version_type:
+        description: "Version bump type"
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: "patch"
   push:
     branches: [main]
-    tags: ['v*']
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-desktop-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ (github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '!release')) && 'desktop-release' || github.run_id }}
+  cancel-in-progress: false
 
 jobs:
+  version:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '!release')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.bump.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Bump version & tag
+        id: bump
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          VERSION_INPUT: ${{ github.event.inputs.version_type }}
+        run: |
+          RELEASE_TYPE="patch"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$VERSION_INPUT" ]; then
+            RELEASE_TYPE="$VERSION_INPUT"
+          fi
+
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
+
+          EXISTING_TAG=$(git for-each-ref --format='%(refname:short) %(trailers:key=Actions-Run,valueonly)' 'refs/tags/v*' |
+            awk -v run="$GITHUB_RUN_ID" '$2 == run && !found { print $1; found = 1 }')
+          if [ -n "$EXISTING_TAG" ]; then
+            echo "tag=$EXISTING_TAG" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          PACKAGE_VERSION=$(node -p "require('./desktop/package.json').version")
+          LAST_VERSION=$({
+            echo "$PACKAGE_VERSION"
+            git tag --list | sed -En 's/^v?([0-9]+\.[0-9]+\.[0-9]+)$/\1/p'
+          } | sort -V | tail -n 1)
+
+          pushd desktop
+          npm version "$LAST_VERSION" --no-git-tag-version --allow-same-version
+          NEW_VERSION=$(npm version "$RELEASE_TYPE" --no-git-tag-version)
+          NEW_VERSION=${NEW_VERSION#v}
+          popd
+
+          node -e '
+            const fs = require("fs");
+            const v = process.argv[1];
+            const confPath = "desktop/src-tauri/tauri.conf.json";
+            const conf = JSON.parse(fs.readFileSync(confPath, "utf8"));
+            conf.version = v;
+            fs.writeFileSync(confPath, JSON.stringify(conf, null, 2) + "\n");
+            const cargoPath = "desktop/src-tauri/Cargo.toml";
+            const cargo = fs.readFileSync(cargoPath, "utf8");
+            fs.writeFileSync(cargoPath, cargo.replace(/^version = ".*"/m, `version = "${v}"`));
+          ' "$NEW_VERSION"
+
+          TAG="v$NEW_VERSION"
+          git add desktop/package.json desktop/src-tauri/tauri.conf.json desktop/src-tauri/Cargo.toml
+          git commit -m "chore: bump version to $NEW_VERSION" -m "Actions-Run: $GITHUB_RUN_ID"
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -39,6 +117,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.version.outputs.tag }}
           fetch-depth: 0
 
       - name: Install dependencies (macos only)
@@ -111,4 +190,43 @@ jobs:
             desktop/src-tauri/target/**/release/bundle/portable/*.exe
             desktop/src-tauri/target/**/release/bundle/dmg/*.dmg
             desktop/src-tauri/target/**/release/bundle/macos/*.tar.gz
+          if-no-files-found: error
           retention-days: 7
+
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: /tmp/artifacts
+          pattern: tauri-builds-*
+
+      - name: Prepare release assets
+        run: |
+          mkdir -p /tmp/release
+          while IFS= read -r -d '' f; do
+            name=$(basename "$f")
+            case "$f" in
+              */tauri-builds-macos-arm64/*.app.tar.gz) name="${name%.app.tar.gz}_arm64.app.tar.gz" ;;
+              */tauri-builds-macos-amd64/*.app.tar.gz) name="${name%.app.tar.gz}_x64.app.tar.gz" ;;
+            esac
+            if [ -e "/tmp/release/$name" ]; then
+              echo "Duplicate release asset: $name" >&2
+              exit 1
+            fi
+            cp "$f" "/tmp/release/$name"
+          done < <(find /tmp/artifacts -type f -print0)
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: /tmp/release/*

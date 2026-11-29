@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import i18n from '../i18n';
 import { useLyricsStore } from '../stores/lyrics';
 import { useAbLoopLibraryStore, waitForAbLoopLibrary } from '../stores/ab-loops';
+import { recordRecentTrack } from '../stores/listening-history';
 import type { Track } from '../stores/player';
 import { usePlayerStore } from '../stores/player';
 import { useSettingsStore } from '../stores/settings';
@@ -52,6 +53,7 @@ let downloadProgress: number | null = null;
 let ytStage: YouTubeStage | null = null;
 let loadGen = 0;
 let lastEndedUrn: string | null = null;
+let recordedCurrentTrack = false;
 const listeners = new Set<() => void>();
 // Unlike UI listeners, these must receive ticks while the window is hidden:
 // MediaSession and Discord use them to keep external state in sync.
@@ -62,7 +64,13 @@ const API_PREVIEW_DURATION_MS = 30_000;
 // clear from the previous track cannot arrive after the new track's saved loop.
 let abLoopSyncChain: Promise<void> = Promise.resolve();
 
-function syncAbLoop(ab: { a: number; b: number | null } | null): Promise<void> {
+function hasNextQueuedTrack(state: ReturnType<typeof usePlayerStore.getState>): boolean {
+  return state.queueIndex + 1 < state.queue.length;
+}
+
+function syncAbLoop(state = usePlayerStore.getState()): Promise<void> {
+  // When there is a track up next, leave B to the tick listener so it can advance the queue.
+  const ab = hasNextQueuedTrack(state) ? null : state.abLoop;
   const bounds = ab?.b != null ? { a: ab.a, b: ab.b } : null;
   const next = abLoopSyncChain.then(async () => {
     try {
@@ -369,14 +377,15 @@ async function loadTrack(track: Track) {
   // restart). Done here, after currentUrn is advanced, so the resulting store
   // notification doesn't re-enter the track-changed branch of the subscriber.
   if (isNewTrack) {
+    recordedCurrentTrack = false;
     // This is a transition, not a user clearing the loop: keep the saved record.
     usePlayerStore.getState().restoreAbLoop(null);
-    await syncAbLoop(null);
+    await syncAbLoop();
     await waitForAbLoopLibrary();
     if (gen !== loadGen || currentUrn !== urn) return;
     const savedLoop = useAbLoopLibraryStore.getState().get(urn);
     usePlayerStore.getState().restoreAbLoop(savedLoop);
-    await syncAbLoop(savedLoop);
+    await syncAbLoop();
     if (gen !== loadGen || currentUrn !== urn) return;
   }
 
@@ -436,7 +445,7 @@ async function loadTrack(track: Track) {
         updateMetadata(track, loadResult.duration_secs);
         notify();
       }
-      afterLoad(track, gen);
+      afterLoad(gen);
       return;
     }
 
@@ -462,7 +471,7 @@ async function loadTrack(track: Track) {
         notify();
       }
       if (gen !== loadGen) return;
-      afterLoad(track, gen);
+      afterLoad(gen);
       return;
     }
 
@@ -498,7 +507,7 @@ async function loadTrack(track: Track) {
     void enforceAudioCacheLimit().catch(console.error);
 
     if (gen !== loadGen) return;
-    afterLoad(track, gen);
+    afterLoad(gen);
   } catch (e) {
     console.error('[Audio] Load failed:', e);
     setDownloadProgress(null);
@@ -512,44 +521,38 @@ async function loadTrack(track: Track) {
   }
 }
 
-function afterLoad(track: Track, gen: number) {
+function afterLoad(gen: number) {
   if (gen !== loadGen) {
     invoke('audio_stop').catch(console.error);
     return;
   }
   hasTrack = true;
 
-  const historyTrack =
-    usePlayerStore.getState().currentTrack?.urn === track.urn
-      ? usePlayerStore.getState().currentTrack
-      : track;
-
-  // Record to listening history (fire-and-forget), skip on repeat-one (same track looping)
-  // and on YouTube tracks — история на сервере знает только SoundCloud URN.
-  if (
-    historyTrack?.urn &&
-    historyTrack.title &&
-    usePlayerStore.getState().repeat !== 'one' &&
-    !isYouTubeUrn(historyTrack.urn)
-  ) {
-    api('/history', {
-      method: 'POST',
-      body: JSON.stringify({
-        scTrackId: historyTrack.urn,
-        title: getDisplayTitle(historyTrack),
-        artistName: getArtistDisplay(historyTrack).primary || historyTrack.user?.username || '',
-        artistUrn: historyTrack.user?.urn || null,
-        artworkUrl: historyTrack.artwork_url || null,
-        duration: historyTrack.duration || 0,
-      }),
-    }).catch(() => {});
-  }
-
   const isPlaying = usePlayerStore.getState().isPlaying;
   invoke(isPlaying ? 'audio_play' : 'audio_pause').catch(console.error);
   updatePlaybackState(isPlaying);
   updateMediaPosition();
   preloadQueue();
+}
+
+function recordPlaybackStart(track: Track) {
+  recordedCurrentTrack = true;
+  void recordRecentTrack(track);
+
+  // The server's listening history accepts SoundCloud tracks only.
+  if (!isYouTubeUrn(track.urn)) {
+    api('/history', {
+      method: 'POST',
+      body: JSON.stringify({
+        scTrackId: track.urn,
+        title: getDisplayTitle(track),
+        artistName: getArtistDisplay(track).primary || track.user?.username || '',
+        artistUrn: track.user?.urn || null,
+        artworkUrl: track.artwork_url || null,
+        duration: track.duration || 0,
+      }),
+    }).catch(() => {});
+  }
 }
 
 async function hydrateTrackMetadata(track: Track, gen: number) {
@@ -595,6 +598,10 @@ function handleTrackEnd() {
   // A-B loop whose end sits at (or within a tick of) the track end: the Rust-side
   // loop can't catch it before the sink drains, so restart the segment from A here.
   if (state.abLoop?.b != null && state.currentTrack) {
+    if (hasNextQueuedTrack(state)) {
+      advanceQueue();
+      return;
+    }
     const track = state.currentTrack;
     const a = state.abLoop.a;
     // loadTrack bumps loadGen synchronously; capture it so that if the user switches
@@ -616,6 +623,10 @@ function handleTrackEnd() {
   }
   // Всегда через next(). Если упёрся в конец очереди — store сам позовёт
   // autopilot (см. setEndOfQueueFallback в lib/queue-autopilot.ts).
+  advanceQueue();
+}
+
+function advanceQueue() {
   // Clear currentUrn so subscriber detects change even if next track has same URN.
   currentUrn = null;
   usePlayerStore.getState().next();
@@ -626,6 +637,14 @@ function handleTrackEnd() {
 listen<number>('audio:tick', (event) => {
   cachedTime = event.payload;
   if (cachedDuration <= 0) cachedDuration = fallbackDuration;
+  const state = usePlayerStore.getState();
+  if (hasTrack && state.isPlaying && state.currentTrack && state.currentTrack.urn === currentUrn) {
+    if (!recordedCurrentTrack && cachedTime > 0) recordPlaybackStart(state.currentTrack);
+    if (state.abLoop?.b != null && cachedTime >= state.abLoop.b && hasNextQueuedTrack(state)) {
+      advanceQueue();
+      return;
+    }
+  }
   notifyPlaybackTime();
   notify();
 });
@@ -645,6 +664,7 @@ listen<{ id: string; stage: YouTubeStage }>('yt:progress', (event) => {
 });
 
 listen('audio:ended', () => {
+  if (!hasTrack) return;
   if (maybeHealEarlyEnd()) return;
   if (currentUrn) {
     // Засчитываем full_play только если трек реально игрался: либо ≥30s,
@@ -748,9 +768,11 @@ usePlayerStore.subscribe((state, prev) => {
     invoke('audio_set_playback_rate', { rate: getEffectivePlaybackRate() }).catch(console.error);
   }
 
-  // A-B loop: only push an active region (both bounds set); otherwise clear it.
-  if (state.abLoop !== prev.abLoop) {
-    void syncAbLoop(state.abLoop);
+  if (
+    state.abLoop !== prev.abLoop ||
+    (state.abLoop?.b != null && hasNextQueuedTrack(state) !== hasNextQueuedTrack(prev))
+  ) {
+    void syncAbLoop(state);
   }
 });
 

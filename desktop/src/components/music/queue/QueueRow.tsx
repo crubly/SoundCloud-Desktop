@@ -1,6 +1,7 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { art, dur } from '../../../lib/formatters';
 import { GripVertical, X } from '../../../lib/icons';
 import { useArtistDisplay, useArtistLinkItems, useDisplayTitle } from '../../../lib/track-display';
@@ -29,12 +30,12 @@ const QueueTrackRowBody = React.memo(function QueueTrackRowBody({
       >
         {displayTitle}
       </p>
-      <p className="text-[10px] text-white/30 truncate mt-0.5 flex items-center gap-1">
+      <p className="text-xs text-white/55 truncate mt-0.5 flex items-center gap-1">
         <UploadKindDot kind={artistDisplay.uploadKind} />
         <span className="truncate">
           <ArtistNameLinks
             items={artistLinks}
-            linkClassName="cursor-pointer transition-colors hover:text-white/60"
+            linkClassName="cursor-pointer transition-colors hover:text-white"
           />
         </span>
       </p>
@@ -56,6 +57,7 @@ export const QueueRow = React.memo(function QueueRow({
   isCurrent: boolean;
   isPlaying: boolean;
 }) {
+  const { t } = useTranslation();
   const artwork = art(track.artwork_url, 't200x200');
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -84,7 +86,7 @@ export const QueueRow = React.memo(function QueueRow({
       }`}
     >
       <div
-        className="w-5 shrink-0 flex items-center justify-center text-white/20 cursor-grab active:cursor-grabbing touch-none"
+        className="w-5 shrink-0 flex items-center justify-center text-white/50 cursor-grab active:cursor-grabbing touch-none"
         {...attributes}
         {...listeners}
       >
@@ -110,15 +112,16 @@ export const QueueRow = React.memo(function QueueRow({
         <TrackStatusBadges meta={track._scd_meta} />
       </div>
 
-      <span className="text-[10px] text-white/20 tabular-nums shrink-0">{dur(track.duration)}</span>
+      <span className="text-xs text-white/55 tabular-nums shrink-0">{dur(track.duration)}</span>
 
       <button
         type="button"
+        aria-label={t('player.removeFromQueue')}
         onClick={(e) => {
           e.stopPropagation();
           handleRemove();
         }}
-        className="w-6 h-6 rounded-md flex items-center justify-center text-white/0 group-hover:text-white/25 hover:!text-white/60 hover:!bg-white/[0.06] transition-all duration-150 cursor-pointer shrink-0"
+        className="size-7 rounded-md flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.08] transition-colors active:scale-95 cursor-pointer shrink-0"
       >
         <X size={12} />
       </button>
@@ -130,7 +133,7 @@ export const QueueRow = React.memo(function QueueRow({
 export const QueueRowClone = React.memo(function QueueRowClone({ track }: { track: Track }) {
   const artwork = art(track.artwork_url, 't200x200');
   return (
-    <div className="flex items-center gap-2.5 pl-2 pr-3 py-2 rounded-xl bg-[rgba(28,28,34,0.96)] ring-1 ring-white/15 shadow-[0_20px_50px_rgba(0,0,0,0.55)] backdrop-blur-xl cursor-grabbing">
+    <div className="flex items-center gap-2.5 pl-2 pr-3 py-2 rounded-xl bg-[#232327] ring-1 ring-white/10 shadow-lg shadow-black/50 cursor-grabbing">
       <GripVertical size={14} className="text-white/45 shrink-0" />
       <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0 bg-white/[0.04]">
         {artwork && (

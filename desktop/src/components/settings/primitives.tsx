@@ -72,11 +72,11 @@ export function Card({
   children: ReactNode;
 }) {
   return (
-    <section className="liquid-group relative p-5">
+    <section className="relative rounded-xl border border-white/[0.07] bg-[#151517] p-5">
       <div className="relative flex items-start justify-between gap-4 mb-4">
         <div className="flex items-center gap-3 min-w-0">
           {icon && (
-            <div className="w-7 h-7 flex items-center justify-center shrink-0 text-[var(--color-accent)]">
+            <div className="w-7 h-7 flex items-center justify-center shrink-0 text-white/60">
               {icon}
             </div>
           )}

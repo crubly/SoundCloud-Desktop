@@ -55,6 +55,7 @@
     "nowPlaying": "Now Playing",
     "upNext": "Up Next",
     "clearQueue": "Clear Queue",
+    "removeFromQueue": "Remove from queue",
     "queueEmpty": "Queue is empty",
     "queueEmptyHint": "Tracks you play next will show up here",
     "addToQueue": "Add to Queue",

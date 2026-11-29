@@ -69,6 +69,7 @@
     "nowPlaying": "Simdi Calan",
     "upNext": "Siradaki",
     "clearQueue": "Kuyrugu Temizle",
+    "removeFromQueue": "Kuyruktan kaldır",
     "queueEmpty": "Kuyruk bos",
     "queueEmptyHint": "Siradaki calacak parcalar burada gorunur",
     "addToQueue": "Kuyruga Ekle",

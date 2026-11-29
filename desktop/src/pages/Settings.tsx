@@ -4,14 +4,9 @@ import { SETTINGS_CATEGORIES, type SettingsCategoryId } from '../components/sett
 import { SettingsFrame } from '../components/settings/SettingsFrame';
 import { SettingsNav } from '../components/settings/SettingsNav';
 import { useTouchBarSupported } from '../lib/touchbar';
-import { useViewerAura } from '../lib/useViewerAura';
 
-/** Settings — a star-lit two-pane workspace: a frosted category rail on the
- *  left, the active category's cards on the right. Thin shell; each section is
- *  its own small card under components/settings/. */
 export function Settings() {
   const { t } = useTranslation();
-  const aura = useViewerAura();
   const touchBarSupported = useTouchBarSupported();
   const [active, setActive] = useState<SettingsCategoryId>('general');
   // The Touch Bar tab only exists on hardware that actually has one.
@@ -22,14 +17,14 @@ export function Settings() {
   const Body = category.Body;
 
   return (
-    <SettingsFrame aura={aura}>
-      <div className="max-w-[1080px] mx-auto px-6 md:px-8 pt-14 pb-32 flex gap-8">
+    <SettingsFrame>
+      <div className="mx-auto flex max-w-[1080px] flex-col gap-6 px-6 pt-10 pb-32 md:flex-row md:gap-8 md:px-8 md:pt-14">
         <SettingsNav categories={categories} active={active} onChange={setActive} />
         <div className="flex-1 min-w-0">
           <h1 className="text-[32px] font-bold tracking-tight leading-none text-white mb-7">
             {t(category.labelKey)}
           </h1>
-          <div key={active} className="space-y-5 animate-fade-in-up">
+          <div key={active} className="space-y-5">
             <Body />
           </div>
         </div>

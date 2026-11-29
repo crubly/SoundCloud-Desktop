@@ -14,10 +14,10 @@ const NowPlayingBody = React.memo(({ track }: { track: Track }) => {
   const artistLinks = useArtistLinkItems(track);
   return (
     <div className="flex-1 min-w-0">
-      <p className="text-[12.5px] text-accent font-semibold truncate leading-snug">
+      <p className="text-[13px] text-white/95 font-semibold truncate leading-snug">
         {displayTitle}
       </p>
-      <p className="text-[10.5px] text-white/40 truncate mt-0.5 flex items-center gap-1">
+      <p className="text-xs text-white/60 truncate mt-0.5 flex items-center gap-1">
         <UploadKindDot kind={artistDisplay.uploadKind} />
         <span className="truncate">
           <ArtistNameLinks
@@ -47,16 +47,8 @@ export const NowPlayingCard = React.memo(() => {
     <button
       type="button"
       onClick={handleClick}
-      className="relative w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl overflow-hidden text-left cursor-pointer ring-1 ring-[var(--color-accent)]/25 transition-all duration-200 hover:ring-[var(--color-accent)]/40"
-      style={{ background: 'var(--color-accent-glow)' }}
+      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border border-white/[0.07] bg-white/[0.05] text-left cursor-pointer transition-colors hover:bg-white/[0.08] active:scale-[0.99]"
     >
-      {/* accent wash for depth */}
-      <span
-        className="absolute inset-0 pointer-events-none opacity-60"
-        style={{
-          background: 'linear-gradient(105deg, var(--color-accent-glow) 0%, transparent 55%)',
-        }}
-      />
       <div className="relative w-11 h-11 rounded-xl overflow-hidden shrink-0 bg-white/[0.04] ring-1 ring-white/[0.1]">
         {artwork ? (
           <img src={artwork} alt="" className="w-full h-full object-cover" decoding="async" />
@@ -66,10 +58,10 @@ export const NowPlayingCard = React.memo(() => {
         <PlayingOverlay isPlaying={isPlaying} />
       </div>
       <NowPlayingBody track={currentTrack} />
-      <div className="relative shrink-0">
+      <div className="shrink-0">
         <TrackStatusBadges meta={currentTrack._scd_meta} />
       </div>
-      <span className="relative text-[10px] text-white/35 tabular-nums shrink-0">
+      <span className="text-xs text-white/60 tabular-nums shrink-0">
         {dur(currentTrack.duration)}
       </span>
     </button>
