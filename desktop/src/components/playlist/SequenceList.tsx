@@ -65,13 +65,13 @@ export const SequenceList = React.memo(function SequenceList({
   ) : null;
 
   return (
-    <div>
+    <div className="@container">
       {/* Apple Music Tahoe Table Header (Reference Image 3) */}
-      <div className="liquid-table-header grid-cols-[24px_minmax(180px,2fr)_minmax(120px,1.3fr)_minmax(120px,1.2fr)_96px] gap-3 !px-2 mb-1">
+      <div className="liquid-table-header library-track-columns gap-3 !px-2 mb-1">
         <div />
         <div>{t('table.song')}</div>
-        <div className="liquid-table-header-col">{t('table.artist')}</div>
-        <div className="liquid-table-header-col">{t('table.album')}</div>
+        <div className="library-artist-column liquid-table-header-col">{t('table.artist')}</div>
+        <div className="library-album-column liquid-table-header-col">{t('table.album')}</div>
         <div className="liquid-table-header-col">{t('table.time')}</div>
       </div>
 

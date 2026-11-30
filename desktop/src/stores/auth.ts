@@ -3,6 +3,7 @@ import { fetchWithAuthFallback, getSessionId } from '../lib/api';
 import { applyAuthFromServer } from '../lib/auth-session';
 import { trackedInvoke as invoke } from '../lib/diagnostics';
 import { preferredControlBase } from '../lib/host-status';
+import { queryClient } from '../lib/query-client';
 
 interface User {
   id: number;
@@ -18,13 +19,19 @@ interface User {
   likes_count?: number;
 }
 
+export type CookieExportFormat = 'header' | 'netscape' | 'json';
+
 interface AuthState {
-  /** Validated session — `/me` resolved. Gates premium/auth-only UI. */
+  /** Validated session — `/me` resolved. Gates auth-only UI. */
   isAuthenticated: boolean;
   /** Token present (Rust-owned). Lets the shell render before `/me` lands. */
   hasSession: boolean;
   user: User | null;
   setSession: (token: string) => Promise<void>;
+  loginWithSoundCloud: () => Promise<boolean>;
+  importCookies: (input: string) => Promise<void>;
+  exportCookies: (format?: CookieExportFormat) => Promise<string>;
+  saveCookiesToFile: (path: string, format?: CookieExportFormat) => Promise<void>;
   fetchUser: () => Promise<void>;
   renewSession: () => Promise<void>;
   logout: () => Promise<void>;
@@ -37,17 +44,39 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 
   setSession: async (token: string) => {
     await invoke('auth_set_session', { token });
-    // Apply synchronously so the mirror is set before any fetchUser() that
-    // follows — the auth:changed broadcast may not have landed yet.
     applyAuthFromServer(token);
+  },
+
+  loginWithSoundCloud: async () => {
+    const ok = await invoke<boolean>('sc_auth_login');
+    if (ok) {
+      await get().fetchUser();
+      void queryClient.invalidateQueries();
+    }
+    return ok;
+  },
+
+  importCookies: async (input: string) => {
+    const state = await invoke<{ token: string | null }>('sc_auth_import_cookies', { input });
+    applyAuthFromServer(state.token ?? null);
+    await get().fetchUser();
+    void queryClient.invalidateQueries();
+  },
+
+  exportCookies: async (format: CookieExportFormat = 'header') => {
+    return invoke<string>('sc_auth_export_cookies', { format });
+  },
+
+  saveCookiesToFile: async (path: string, format: CookieExportFormat = 'netscape') => {
+    await invoke('sc_auth_save_cookies', { path, format });
   },
 
   fetchUser: async () => {
     const token = getSessionId();
     if (!token) return;
     const user = await fetchWithAuthFallback<User>('/me/cold');
-    // Session changed (logout / re-login) while we awaited — drop the result.
     if (getSessionId() !== token) return;
+    if (!user?.id) return;
     set({ user, isAuthenticated: true });
   },
 
@@ -57,7 +86,6 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   },
 
   logout: async () => {
-    // При мёртвом main revoke уходит на star; локальная чистка безусловна (Rust чистит до сети).
     await invoke('auth_logout', { apiBase: preferredControlBase() });
     applyAuthFromServer(null);
   },

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Database, Globe, Headphones, Laptop, Link, Sparkles } from '../../lib/icons';
+import { AccountCard } from './cards/AccountCard';
 import { AudioDeviceCard } from './cards/AudioDeviceCard';
 import { BarCard } from './cards/BarCard';
 import { CacheCard } from './cards/CacheCard';
@@ -37,6 +38,7 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
     icon: <Globe size={17} />,
     Body: () => (
       <>
+        <AccountCard />
         <LanguageCard />
         <StartupCard />
       </>

@@ -25,7 +25,7 @@ export function Home() {
   );
 
   return (
-    <WaveFrame sound={sound}>
+    <WaveFrame>
       <style>{RIVER_KEYFRAMES}</style>
 
       {/* Apple Music Tahoe Page Title */}

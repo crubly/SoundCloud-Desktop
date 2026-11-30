@@ -1,22 +1,15 @@
 import React, { useEffect, useRef } from 'react';
-import { applyAccentVars } from '../../lib/apply-theme';
-import { art } from '../../lib/formatters';
 import { useMountTransition } from '../../lib/hooks';
 import { useLyricsStore } from '../../stores/lyrics';
 import { usePlayerStore } from '../../stores/player';
 import { useSettingsStore } from '../../stores/settings';
-import { darkenRgb, LyricsBackdrop, useArtworkColor } from './lyrics/LyricsBackdrop';
+import { LyricsBackdrop } from './lyrics/LyricsBackdrop';
 import { LyricsHeader } from './lyrics/LyricsHeader';
 import { LyricsPane } from './lyrics/LyricsPane';
 import { LyricsVisualizer } from './lyrics/LyricsVisualizer';
 import { SplitDivider } from './lyrics/SplitDivider';
 import { TimedCommentsRail } from './lyrics/TimedComments';
 import { TrackColumn } from './lyrics/TrackColumn';
-
-/* ── Lyrics Panel (fullscreen) ────────────────────────────────
- * Thin shell: immersive backdrop (wallpaper-aware) + floating header (close is
- * pinned top-right, never shifts) + the split track/lyrics/comments composition.
- * All the heavy pieces live in ./lyrics/*. */
 
 export const LyricsPanel = React.memo(() => {
   const open = useLyricsStore((s) => s.open);
@@ -29,21 +22,13 @@ export const LyricsPanel = React.memo(() => {
   const splitRatio = useLyricsStore((s) => s.splitRatio);
   const setSplitRatio = useLyricsStore((s) => s.setSplitRatio);
   const track = usePlayerStore((s) => s.currentTrack);
-  const { color } = useArtworkColor(track?.artwork_url ?? null);
   const splitLayoutRef = useRef<HTMLDivElement>(null);
   const visualizerEnabled = useSettingsStore((s) => s.lyricsVisualizer);
   const hideTuning = useSettingsStore((s) => s.fullscreenHideTuning);
 
   // Keep the panel mounted while the exit animation plays (260ms) so closing
-  // fades out instead of cutting instantly; enter uses .animate-fade-in-up.
+  // fades out instead of cutting instantly.
   const { mounted, closing } = useMountTransition(open, 260);
-
-  useEffect(() => {
-    if (!open) return;
-    const userAccent = useSettingsStore.getState().accentColor;
-    applyAccentVars(darkenRgb(color, 0.72), document.documentElement);
-    return () => applyAccentVars(userAccent, document.documentElement);
-  }, [open, color]);
 
   useEffect(() => {
     if (!open) return;
@@ -56,16 +41,22 @@ export const LyricsPanel = React.memo(() => {
 
   if (!mounted || !track) return null;
 
-  const artwork500 = art(track.artwork_url, 't500x500');
   const splitPercent = splitRatio * 100;
 
   return (
     <div
-      className={`fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[#08080a] ${
-        closing ? 'lyrics-panel-exit' : 'animate-fade-in-up'
+      className={`fixed inset-0 z-[60] flex flex-col overflow-hidden bg-[#09090a] lyrics-screen ${
+        closing ? 'lyrics-panel-exit' : 'lyrics-panel-enter'
       }`}
+      style={
+        {
+          '--color-accent': '#e7e7e7',
+          '--color-accent-contrast': '#111111',
+          '--color-accent-glow': 'transparent',
+        } as React.CSSProperties
+      }
     >
-      <LyricsBackdrop artworkSrc={artwork500} color={color} />
+      <LyricsBackdrop />
       {visualizerEnabled && <LyricsVisualizer />}
 
       <LyricsHeader
@@ -82,7 +73,7 @@ export const LyricsPanel = React.memo(() => {
       {rightPanelOpen ? (
         <div
           ref={splitLayoutRef}
-          className="relative z-10 grid flex-1 min-h-0 pt-16"
+          className="relative z-10 grid flex-1 min-h-0"
           style={{
             isolation: 'isolate',
             gridTemplateColumns: `${splitPercent}% ${100 - splitPercent}%`,
@@ -98,7 +89,7 @@ export const LyricsPanel = React.memo(() => {
             layoutRef={splitLayoutRef}
           />
 
-          <div className="min-w-0 min-h-0 flex flex-col relative">
+          <div className="min-w-0 min-h-0 flex flex-col relative @container bg-[#121214]">
             {tab === 'comments' ? (
               <TimedCommentsRail trackUrn={track.urn} />
             ) : (
@@ -108,7 +99,7 @@ export const LyricsPanel = React.memo(() => {
         </div>
       ) : (
         <div
-          className="relative z-10 flex-1 flex items-center justify-center min-h-0 pt-16"
+          className="relative z-10 flex-1 flex items-center justify-center min-h-0"
           style={{ isolation: 'isolate' }}
         >
           <TrackColumn track={track} layout="side" hideTuning={hideTuning} />

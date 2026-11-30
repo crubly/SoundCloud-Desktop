@@ -12,6 +12,7 @@ import { initEdge } from './lib/edge';
 import { installFpsCap } from './lib/fps-cap';
 import { queryClient } from './lib/query-client';
 import { bootstrapPremium } from './lib/subscription';
+import { useAuthStore } from './stores/auth';
 import './fonts';
 import './index.css';
 import { useSettingsStore } from './stores/settings';
@@ -89,6 +90,9 @@ async function bootstrap() {
   // Seed the Rust-owned session into the frontend mirror + subscribe to
   // auth:changed before the first render so the shell/login gate is correct.
   await initAuthBridge();
+  if (useAuthStore.getState().hasSession) {
+    void useAuthStore.getState().fetchUser().catch(() => {});
+  }
 
   // «Есть ли подписка?» — у ОБОИХ хостов сразу, до первого рендера. Первый
   // рендер поднимает пачку запросов; если premium к этому моменту неизвестен,

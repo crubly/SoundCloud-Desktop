@@ -4,14 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { preloadTrack } from '../../lib/audio';
 import type { Aura } from '../../lib/aura';
 import { art, dur, fc } from '../../lib/formatters';
-import {
-  headphones11,
-  heart11,
-  ListPlus,
-  Music,
-  pauseWhite14,
-  playWhite14,
-} from '../../lib/icons';
+import { headphones11, heart11, ListPlus, Music, pauseWhite14, playWhite14 } from '../../lib/icons';
 import { useTrackPlay } from '../../lib/useTrackPlay';
 import type { Track } from '../../stores/player';
 import { AddToPlaylistDialog } from '../music/AddToPlaylistDialog';
@@ -104,7 +97,7 @@ function ThemedTrackRowImpl({ track, index, queue }: ThemedTrackRowProps) {
       </div>
 
       <div className="flex items-center gap-0.5 shrink-0">
-        <AddToPlaylistDialog trackUrns={[track.urn]}>
+        <AddToPlaylistDialog tracks={[track]}>
           <button
             type="button"
             className="cursor-pointer w-7 h-7 rounded-lg flex items-center justify-center text-white/35 hover:text-white hover:bg-white/[0.08] opacity-0 group-hover:opacity-100 transition-all"

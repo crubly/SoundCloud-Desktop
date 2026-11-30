@@ -108,7 +108,7 @@ export const TrackCard = React.memo(
 
           {/* Top right: add to playlist + add to queue */}
           <div className="absolute top-2 right-2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-            <AddToPlaylistDialog trackUrns={[track.urn]}>
+            <AddToPlaylistDialog tracks={[track]}>
               <button
                 type="button"
                 onClick={(e) => e.stopPropagation()}

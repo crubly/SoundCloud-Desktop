@@ -21,6 +21,22 @@
     "prismShuffle": "Karistir",
     "prismGenresLabel": "Turlerin"
   },
+  "catalog": {
+    "clearSearch": "Aramayı temizle",
+    "allMusic": "Tüm müzikler",
+    "hipHop": "Hip-hop ve Rap",
+    "electronic": "Elektronik",
+    "house": "House",
+    "pop": "Pop",
+    "alternative": "Alternatif rock",
+    "newDescription": "Türe göre yeni yüklenen parçaları keşfet.",
+    "radioDescription": "Türe göre bir istasyon aç veya çalan parçaya benzer müzikler bul.",
+    "trackRadio": "Parça radyosu",
+    "loading": "Yükleniyor…",
+    "loadError": "Parçalar yüklenemedi.",
+    "empty": "Henüz gösterilecek bir şey yok.",
+    "stationUnavailable": "Bu istasyon kullanılamıyor. Başka bir istasyon dene."
+  },
   "nav": {
     "home": "Ana Sayfa",
     "search": "Ara",
@@ -34,9 +50,9 @@
   },
   "sidebar": {
     "quickAccess": "Hizli Erisim",
-    "pinPlaylist": "Calma listesini sabitle",
-    "unpinPlaylist": "Calma listesinin sabitini kaldir",
-    "pinned": "Kenar cubuguna sabitlendi",
+    "pinPlaylist": "Kenar çubuğuna ekle",
+    "unpinPlaylist": "Kenar çubuğundan kaldır",
+    "pinned": "Kenar çubuğuna eklendi",
     "unpinned": "Kenar cubugundan kaldirildi",
     "new": "Yeni",
     "radio": "Radyo",
@@ -89,7 +105,19 @@
     "tagline": "Muziginiz, sizin tarzinizda",
     "orSeparator": "veya",
     "continueOffline": "Giris yapmadan devam et",
-    "continueOfflineDesc": "Yerel kutuphanenizdeki indirilmis parcalari ve begenileri dinleyin"
+    "continueOfflineDesc": "Yerel kutuphanenizdeki indirilmis parcalari ve begenileri dinleyin",
+    "signInSoundCloud": "SoundCloud ile Giriş Yap",
+    "signedInToast": "SoundCloud girişi başarılı",
+    "sessionActive": "SoundCloud Oturumu Aktif",
+    "cookieAuthDesc": "İstekler dışa aktarılan çerezler ve OAuth belirteciyle gönderilir",
+    "copyCookies": "Çerezleri Kopyala",
+    "exportCookies": "Çerezleri Dışa Aktar",
+    "cookiesCopied": "SoundCloud çerezleri kopyalandı",
+    "cookiesSaved": "SoundCloud çerezleri kaydedildi",
+    "importCookiesBtn": "Çerezleri İçe Aktar",
+    "importCookiesPlaceholder": "Cookie başlığını (oauth_token=...), cookies.txt, JSON veya oauth_token yapıştırın",
+    "cookiesImported": "SoundCloud çerezleri içe aktarıldı",
+    "applyCookies": "Uygula"
   },
   "reauth": {
     "title": "Oturum Suresi Doldu",
@@ -235,6 +263,8 @@
     "pause": "Duraklat"
   },
   "playlist": {
+    "addTracks": "Şarkı ekle",
+    "addTrack": "Ekle",
     "playAll": "Hepsini Cal",
     "shuffle": "Karistir",
     "tracks_one": "{{count}} parca",
@@ -289,6 +319,10 @@
     }
   },
   "library": {
+    "searchArtists": "Sanatçı ara",
+    "searchAlbums": "Albüm ara",
+    "searchSongs": "Şarkı ara",
+    "noSongs": "Beğendiğin veya çalma listesine eklediğin şarkılar burada görünür.",
     "soundprint": "Ses iziniz",
     "playYourSound": "Sesini cal",
     "greetMorning": "Gunaydin, {{name}}",

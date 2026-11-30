@@ -72,7 +72,7 @@ function AlbumTrackRowImpl({ track, position, queue }: AlbumTrackRowProps) {
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
-        <AddToPlaylistDialog trackUrns={[track.urn]}>
+        <AddToPlaylistDialog tracks={[track]}>
           <button
             type="button"
             className="cursor-pointer w-7 h-7 rounded-lg flex items-center justify-center text-white/35 hover:text-white hover:bg-white/[0.08] opacity-0 group-hover:opacity-100 transition-all"

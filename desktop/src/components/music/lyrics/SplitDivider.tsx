@@ -57,7 +57,7 @@ export const SplitDivider = React.memo(
         aria-valuemax={Math.round(LYRICS_SPLIT_MAX * 100)}
         aria-valuenow={Math.round(splitPercent)}
         tabIndex={0}
-        className="group/splitter absolute top-0 bottom-0 z-20 w-6 -translate-x-1/2 touch-none cursor-col-resize outline-none"
+        className="group/splitter absolute top-0 bottom-0 z-20 w-6 -translate-x-1/2 touch-none cursor-col-resize focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-white/50"
         style={{ left: `${splitPercent}%` }}
         onPointerDown={(event) => {
           event.preventDefault();
@@ -97,8 +97,8 @@ export const SplitDivider = React.memo(
         <div
           className={`absolute left-1/2 top-1/2 flex h-14 w-3 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border transition-all duration-150 ${
             active
-              ? 'border-white/18 bg-white/[0.12] shadow-[0_0_20px_rgba(255,255,255,0.08)]'
-              : 'border-white/[0.08] bg-white/[0.04] group-hover/splitter:border-white/14 group-hover/splitter:bg-white/[0.08]'
+              ? 'border-white/20 bg-[#2c2c31]'
+              : 'border-white/10 bg-[#1c1c1f] group-hover/splitter:bg-[#232327]'
           }`}
         >
           <div className="flex flex-col gap-1.5">

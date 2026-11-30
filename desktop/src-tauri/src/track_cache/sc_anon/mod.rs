@@ -34,6 +34,28 @@ const FAIL_THRESHOLD: u8 = 3;
 const COOLDOWN_SECS: u64 = 300;
 const CLIENT_ID_MIN_REFRESH: Duration = Duration::from_secs(30);
 
+static SC_AUTH: std::sync::RwLock<Option<crate::auth::ScAuth>> = std::sync::RwLock::new(None);
+
+pub fn set_sc_auth(auth: Option<crate::auth::ScAuth>) {
+    if let Ok(mut guard) = SC_AUTH.write() {
+        *guard = auth;
+    }
+}
+
+fn apply_sc_auth(mut req: wreq::RequestBuilder) -> wreq::RequestBuilder {
+    if let Ok(guard) = SC_AUTH.read()
+        && let Some(auth) = guard.as_ref()
+    {
+        if let Some(token) = auth.oauth_token.as_deref() {
+            req = req.header("Authorization", format!("OAuth {token}"));
+        }
+        if let Some(cookies) = auth.cookie_header.as_deref() {
+            req = req.header("Cookie", cookies);
+        }
+    }
+    req
+}
+
 fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -327,10 +349,12 @@ impl AnonClient {
     }
 
     async fn fetch_client_id(&self) -> Result<String, String> {
-        let html = self
-            .client
-            .get(SC_BASE_URL)
-            .header("User-Agent", SC_USER_AGENT)
+        let req = apply_sc_auth(
+            self.client
+                .get(SC_BASE_URL)
+                .header("User-Agent", SC_USER_AGENT),
+        );
+        let html = req
             .send()
             .await
             .map_err(|e| format!("fetch sc home: {e}"))?
@@ -382,10 +406,12 @@ impl AnonClient {
     }
 
     async fn fetch_json<T: serde::de::DeserializeOwned>(&self, url: &str) -> Result<T, String> {
-        let resp = self
-            .client
-            .get(url)
-            .header("User-Agent", SC_USER_AGENT)
+        let req = apply_sc_auth(
+            self.client
+                .get(url)
+                .header("User-Agent", SC_USER_AGENT),
+        );
+        let resp = req
             .send()
             .await
             .map_err(|e| format!("request: {e}"))?;

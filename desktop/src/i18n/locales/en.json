@@ -15,6 +15,22 @@
     "msgUnavailable": "Engine unavailable — tracks play straight from the raw cache and downloads are copied as-is.",
     "msgWorking": "Forging {{active}} now · {{queued}} queued."
   },
+  "catalog": {
+    "clearSearch": "Clear search",
+    "allMusic": "All Music",
+    "hipHop": "Hip-hop & Rap",
+    "electronic": "Electronic",
+    "house": "House",
+    "pop": "Pop",
+    "alternative": "Alternative Rock",
+    "newDescription": "Explore recent uploads by genre.",
+    "radioDescription": "Start a station by genre or find tracks related to what you’re playing.",
+    "trackRadio": "Track Radio",
+    "loading": "Loading…",
+    "loadError": "Could not load tracks.",
+    "empty": "Nothing to show yet.",
+    "stationUnavailable": "This station is unavailable. Try another one."
+  },
   "nav": {
     "home": "Home",
     "search": "Search",
@@ -29,9 +45,9 @@
   },
   "sidebar": {
     "quickAccess": "Quick Access",
-    "pinPlaylist": "Pin playlist",
-    "unpinPlaylist": "Unpin playlist",
-    "pinned": "Pinned to sidebar",
+    "pinPlaylist": "Add to sidebar",
+    "unpinPlaylist": "Remove from sidebar",
+    "pinned": "Added to sidebar",
     "unpinned": "Removed from sidebar",
     "new": "New",
     "radio": "Radio",
@@ -99,7 +115,19 @@
     "errorServerTitle": "Can't reach the server",
     "errorServerDesc": "The backend isn't responding. Check your connection or try again in a moment.",
     "errorExpiredTitle": "Sign-in expired",
-    "errorFailedTitle": "Sign-in failed"
+    "errorFailedTitle": "Sign-in failed",
+    "signInSoundCloud": "Sign in with SoundCloud",
+    "signedInToast": "Signed in to SoundCloud",
+    "sessionActive": "SoundCloud Session Active",
+    "cookieAuthDesc": "Requests use exported SoundCloud cookies & OAuth token",
+    "copyCookies": "Copy Cookies",
+    "exportCookies": "Export Cookies",
+    "cookiesCopied": "SoundCloud cookies copied",
+    "cookiesSaved": "SoundCloud cookies saved",
+    "importCookiesBtn": "Import Cookies",
+    "importCookiesPlaceholder": "Paste Cookie header (oauth_token=...), cookies.txt, JSON array, or oauth_token",
+    "cookiesImported": "SoundCloud cookies imported",
+    "applyCookies": "Apply"
   },
   "recovery": {
     "title": "Session Interrupted",
@@ -294,6 +322,8 @@
     "cachedLyrics": "Cached (custom lyrics)"
   },
   "playlist": {
+    "addTracks": "Add songs",
+    "addTrack": "Add",
     "playAll": "Play All",
     "shuffle": "Shuffle",
     "tracks_one": "{{count}} track",
@@ -366,6 +396,10 @@
     }
   },
   "library": {
+    "searchArtists": "Search artists",
+    "searchAlbums": "Search albums",
+    "searchSongs": "Search songs",
+    "noSongs": "Songs you like or add to a playlist will appear here.",
     "soundprint": "Your soundprint",
     "playYourSound": "Play your sound",
     "greetMorning": "Good morning, {{name}}",

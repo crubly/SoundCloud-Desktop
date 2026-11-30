@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, MicVocal, Search } from '../../../lib/icons';
+import { Loader2, Search } from '../../../lib/icons';
 import { getLyricsForTrack, searchLyricsManual } from '../../../lib/lyrics';
 import { getTrackDisplay } from '../../../lib/track-display';
 import type { Track } from '../../../stores/player';
@@ -24,43 +24,48 @@ const ManualSearchPanel = React.memo(
     const [title, setTitle] = useState(initialTitle);
 
     return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-4 px-12 animate-fade-in-up">
-        <h3 className="text-white/80 font-bold mb-2">{t('track.manualSearch')}</h3>
-        <input
-          value={artist}
-          onChange={(e) => setArtist(e.target.value)}
-          placeholder="Artist"
-          autoFocus
-          className="w-full max-w-[280px] bg-white/10 px-4 py-2.5 rounded-xl text-white text-[14px] outline-none border border-transparent focus:border-white/20 placeholder:text-white/30"
-        />
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Title"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && artist.trim() && title.trim()) {
-              onSubmit(artist.trim(), title.trim());
-            }
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (artist.trim() && title.trim()) onSubmit(artist.trim(), title.trim());
           }}
-          className="w-full max-w-[280px] bg-white/10 px-4 py-2.5 rounded-xl text-white text-[14px] outline-none border border-transparent focus:border-white/20 placeholder:text-white/30"
-        />
-        <div className="flex gap-3 mt-4">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="px-5 py-2 rounded-full text-[13px] font-medium text-white/50 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            {t('common.back')}
-          </button>
-          <button
-            type="button"
-            disabled={!artist.trim() || !title.trim()}
-            onClick={() => onSubmit(artist.trim(), title.trim())}
-            className="px-6 py-2 rounded-full text-[13px] font-bold bg-white/20 hover:bg-white/30 text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {t('track.search')}
-          </button>
-        </div>
+          className="mx-auto flex max-w-[360px] flex-col gap-4 rounded-xl border border-white/[0.07] bg-[#151517] p-4"
+        >
+          <h3 className="text-base font-semibold text-white/95">{t('track.manualSearch')}</h3>
+          <label className="flex flex-col gap-1.5 text-xs text-white/65">
+            {t('table.artist')}
+            <input
+              value={artist}
+              onChange={(e) => setArtist(e.target.value)}
+              className="h-10 rounded-lg border border-white/10 bg-[#09090a] px-3 text-sm text-white"
+            />
+          </label>
+          <label className="flex flex-col gap-1.5 text-xs text-white/65">
+            {t('table.song')}
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="h-10 rounded-lg border border-white/10 bg-[#09090a] px-3 text-sm text-white"
+            />
+          </label>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="h-9 rounded-md px-3 text-sm text-white/70 hover:bg-white/10 hover:text-white transition-colors active:scale-95 cursor-pointer"
+            >
+              {t('common.back')}
+            </button>
+            <button
+              type="submit"
+              disabled={!artist.trim() || !title.trim()}
+              className="h-9 rounded-md bg-[#f3f3f3] px-4 text-sm font-semibold text-[#111111] active:scale-[0.98] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {t('track.search')}
+            </button>
+          </div>
+        </form>
       </div>
     );
   },
@@ -89,16 +94,7 @@ export const LyricsPane = React.memo(({ track }: { track: Track }) => {
     retry: 1,
   });
 
-  const startSearch = () => {
-    const display = getTrackDisplay(track);
-    setIsEditing(true);
-    if (!manualQuery) {
-      setManualQuery(
-        (prev) =>
-          prev ?? { artist: display.artistLine || track.user.username, title: display.title },
-      );
-    }
-  };
+  const startSearch = () => setIsEditing(true);
 
   if (isEditing) {
     const display = getTrackDisplay(track);
@@ -119,9 +115,9 @@ export const LyricsPane = React.memo(({ track }: { track: Track }) => {
 
   if (isLoading) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-3">
-        <Loader2 size={24} className="animate-spin text-white/15" />
-        <p className="text-[13px] text-white/25">{t('track.lyricsLoading')}</p>
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
+        <Loader2 size={24} className="animate-spin text-white/55 motion-reduce:animate-none" />
+        <p className="text-sm text-white/65">{t('track.lyricsLoading')}</p>
       </div>
     );
   }
@@ -145,20 +141,19 @@ export const LyricsPane = React.memo(({ track }: { track: Track }) => {
   }
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-4 px-12 text-center relative">
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
+      <p className="text-base font-semibold text-white/90">{t('track.lyricsNotFound')}</p>
+      <p className="max-w-[280px] text-sm leading-relaxed text-white/60">
+        {t('track.lyricsNotFoundHint')}
+      </p>
       <button
         type="button"
         onClick={startSearch}
-        aria-label={t('track.manualSearch')}
-        className="absolute right-3 top-3 w-8 h-8 flex items-center justify-center rounded-full text-white/30 hover:text-white/70 hover:bg-white/10 transition-colors cursor-pointer"
+        className="mt-1 inline-flex min-h-9 items-center gap-2 rounded-lg border border-white/10 px-3 text-sm text-white/85 transition-colors hover:bg-white/10 active:scale-[0.98] cursor-pointer"
       >
-        <Search size={14} />
+        <Search size={15} />
+        {t('track.manualSearch')}
       </button>
-      <MicVocal size={40} className="text-white/[0.06]" />
-      <p className="text-[15px] text-white/30 font-medium">{t('track.lyricsNotFound')}</p>
-      <p className="text-[12px] text-white/15 leading-relaxed max-w-[300px]">
-        {t('track.lyricsNotFoundHint')}
-      </p>
     </div>
   );
 });

@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { dateFormatted, durLong } from '../../lib/formatters';
+import { dateFormatted, durLong, fc } from '../../lib/formatters';
 import { ChevronDown, ChevronUp, Hash } from '../../lib/icons';
 import type { Track } from '../../stores/player';
-import { StatOrb } from '../user/StatOrb';
-import type { TrackAura } from './useTrackAura';
 
 function parseTags(tagList?: string): string[] {
   if (!tagList) return [];
@@ -27,9 +25,7 @@ function Credit({
 }) {
   return (
     <div className="flex flex-col gap-1 min-w-0">
-      <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/30">
-        {label}
-      </span>
+      <span className="text-xs font-medium text-white/60">{label}</span>
       <span
         className={`text-[13px] truncate ${
           onClick
@@ -46,13 +42,7 @@ function Credit({
 
 /** The record-sleeve back: glanceable stats, the artist's written notes,
  *  credits-as-typography (album, release, language, ISRC…) and tags. */
-export const LinerNotes = React.memo(function LinerNotes({
-  track,
-  aura,
-}: {
-  track: Track;
-  aura: TrackAura;
-}) {
+export const LinerNotes = React.memo(function LinerNotes({ track }: { track: Track }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [expanded, setExpanded] = useState(false);
@@ -83,32 +73,33 @@ export const LinerNotes = React.memo(function LinerNotes({
   if (full) credits.push({ label: t('track.fullLength'), value: durLong(full) });
   if (isrc) credits.push({ label: t('track.isrc'), value: isrc });
 
+  const stats = [
+    { label: t('track.plays'), value: track.playback_count },
+    { label: t('track.likes'), value: track.favoritings_count ?? track.likes_count },
+    { label: t('track.reposts'), value: track.reposts_count },
+    { label: t('track.comments'), value: track.comment_count },
+  ].filter(({ value }) => value != null);
+
+  if (!stats.length && !desc && !credits.length && !tags.length) return null;
+
   return (
-    <section className="glass rounded-[2rem] p-6 md:p-7 space-y-6">
-      <div className="flex flex-wrap gap-2.5">
-        <StatOrb value={track.playback_count} label={t('track.plays')} accent={aura.accentGlow} />
-        <StatOrb
-          value={track.favoritings_count ?? track.likes_count}
-          label={t('track.likes')}
-          accent={aura.accentGlow}
-        />
-        {track.reposts_count != null && (
-          <StatOrb
-            value={track.reposts_count}
-            label={t('track.reposts')}
-            accent={aura.accentGlow}
-          />
-        )}
-        <StatOrb value={track.comment_count} label={t('track.comments')} accent={aura.accentGlow} />
-      </div>
+    <section className="space-y-5 rounded-xl border border-white/[0.07] bg-[#151517] p-5 sm:p-6">
+      {stats.length > 0 && (
+        <dl className="flex flex-wrap gap-x-8 gap-y-3">
+          {stats.map(({ label, value }) => (
+            <div key={label} className="flex flex-col-reverse gap-0.5">
+              <dt className="text-xs text-white/60">{label}</dt>
+              <dd className="text-base font-semibold tabular-nums text-white/90">{fc(value)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
 
       {desc && (
         <div>
-          <h3 className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/30 mb-2.5">
-            {t('track.description')}
-          </h3>
+          <h3 className="text-xs font-medium text-white/60 mb-2.5">{t('track.description')}</h3>
           <p
-            className={`selectable text-[13.5px] text-white/55 leading-relaxed whitespace-pre-wrap break-words ${
+            className={`selectable text-[13.5px] text-white/75 leading-relaxed whitespace-pre-wrap break-words ${
               !expanded && descLong ? 'line-clamp-4' : ''
             }`}
           >
@@ -118,7 +109,7 @@ export const LinerNotes = React.memo(function LinerNotes({
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
-              className="flex items-center gap-1 mt-2 text-[11px] text-white/35 hover:text-white/60 transition-colors cursor-pointer"
+              className="flex items-center gap-1 mt-2 text-[11px] text-white/65 hover:text-white transition-colors cursor-pointer"
             >
               {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
               {expanded ? t('track.showLess') : t('track.showMore')}

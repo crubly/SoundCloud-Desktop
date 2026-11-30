@@ -16,10 +16,9 @@ const TabButton = React.memo(
     <button
       type="button"
       onClick={onClick}
-      className={`px-4 py-1.5 rounded-full text-[12.5px] font-semibold transition-all duration-200 cursor-pointer ${
-        active
-          ? 'bg-white/[0.14] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-          : 'text-white/40 hover:text-white/80 hover:bg-white/[0.05]'
+      aria-pressed={active}
+      className={`h-8 rounded-md px-3 text-xs font-semibold transition-colors active:scale-95 cursor-pointer ${
+        active ? 'bg-white/10 text-white' : 'text-white/65 hover:text-white'
       }`}
     >
       {children}
@@ -27,8 +26,8 @@ const TabButton = React.memo(
   ),
 );
 
-const glassBtn =
-  'w-9 h-9 rounded-full flex items-center justify-center border border-white/[0.08] bg-black/35 backdrop-blur-xl text-white/55 hover:text-white hover:bg-white/[0.14] transition-all duration-200 cursor-pointer outline-none';
+const headerButton =
+  'grid size-9 place-items-center rounded-lg text-white/65 hover:text-white hover:bg-white/[0.08] transition-colors active:scale-95 cursor-pointer';
 
 interface LyricsHeaderProps {
   tab: LyricsPanelTab;
@@ -38,19 +37,15 @@ interface LyricsHeaderProps {
   onClose: () => void;
 }
 
-/** Floating top chrome. The close button is absolutely pinned top-right so it
- *  never shifts between split / focus modes (the old bug). Tabs float centred in
- *  their own glass pill; the panel toggle + close sit as a fixed right cluster. */
 export const LyricsHeader = React.memo(
   ({ tab, rightPanelOpen, onSelectTab, onTogglePanel, onClose }: LyricsHeaderProps) => {
     const { t } = useTranslation();
     return (
       <div
-        className="absolute top-0 inset-x-0 z-20 h-16 flex items-center justify-end px-5 pointer-events-none"
+        className="relative z-20 flex h-14 shrink-0 items-center justify-end border-b border-white/10 bg-[#121214] px-3 sm:px-5"
         data-tauri-drag-region
       >
-        {/* centred tabs */}
-        <div className="absolute left-1/2 -translate-x-1/2 pointer-events-auto inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-black/35 backdrop-blur-xl p-1 shadow-[0_8px_30px_rgba(0,0,0,0.35)]">
+        <div className="absolute left-1/2 -translate-x-1/2 inline-flex items-center gap-0.5 rounded-lg bg-[#09090a] p-0.5">
           <TabButton
             active={rightPanelOpen && tab === 'lyrics'}
             onClick={() => onSelectTab('lyrics')}
@@ -65,17 +60,22 @@ export const LyricsHeader = React.memo(
           </TabButton>
         </div>
 
-        {/* fixed right cluster — always top-right */}
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={onTogglePanel}
+            aria-expanded={rightPanelOpen}
             title={rightPanelOpen ? t('track.hidePanel') : t('track.showPanel')}
-            className={glassBtn}
+            className={headerButton}
           >
             {rightPanelOpen ? <PanelLeftClose size={17} /> : <PanelLeftOpen size={17} />}
           </button>
-          <button type="button" onClick={onClose} title={t('common.close')} className={glassBtn}>
+          <button
+            type="button"
+            onClick={onClose}
+            title={t('common.close')}
+            className={headerButton}
+          >
             <X size={18} />
           </button>
         </div>

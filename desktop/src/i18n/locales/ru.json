@@ -15,6 +15,22 @@
     "msgUnavailable": "Движок недоступен — треки играют из сырого кэша, а скачивание копирует как есть.",
     "msgWorking": "Куётся {{active}} · в очереди {{queued}}."
   },
+  "catalog": {
+    "clearSearch": "Очистить поиск",
+    "allMusic": "Вся музыка",
+    "hipHop": "Хип-хоп и рэп",
+    "electronic": "Электронная музыка",
+    "house": "Хаус",
+    "pop": "Поп",
+    "alternative": "Альтернативный рок",
+    "newDescription": "Свежие загрузки по жанрам.",
+    "radioDescription": "Запусти станцию по жанру или найди треки, похожие на тот, что играет сейчас.",
+    "trackRadio": "Радио по треку",
+    "loading": "Загрузка…",
+    "loadError": "Не удалось загрузить треки.",
+    "empty": "Здесь пока пусто.",
+    "stationUnavailable": "Станция недоступна. Попробуй другую."
+  },
   "nav": {
     "home": "Главная",
     "search": "Поиск",
@@ -29,9 +45,9 @@
   },
   "sidebar": {
     "quickAccess": "Быстрый доступ",
-    "pinPlaylist": "Закрепить плейлист",
-    "unpinPlaylist": "Открепить плейлист",
-    "pinned": "Плейлист закреплён в сайдбаре",
+    "pinPlaylist": "Добавить в боковое меню",
+    "unpinPlaylist": "Убрать из бокового меню",
+    "pinned": "Добавлено в боковое меню",
     "unpinned": "Плейлист убран из сайдбара",
     "new": "Новое",
     "radio": "Радио",
@@ -99,7 +115,19 @@
     "errorServerTitle": "Сервер недоступен",
     "errorServerDesc": "Бэкенд не отвечает. Проверь соединение или попробуй ещё раз через минуту.",
     "errorExpiredTitle": "Время входа истекло",
-    "errorFailedTitle": "Не удалось войти"
+    "errorFailedTitle": "Не удалось войти",
+    "signInSoundCloud": "Войти через SoundCloud",
+    "signedInToast": "Вход в SoundCloud выполнен",
+    "sessionActive": "Сессия SoundCloud активна",
+    "cookieAuthDesc": "Запросы идут с экспортированными cookie и OAuth-токеном",
+    "copyCookies": "Копировать cookie",
+    "exportCookies": "Экспорт cookie",
+    "cookiesCopied": "Cookie SoundCloud скопированы",
+    "cookiesSaved": "Cookie SoundCloud сохранены",
+    "importCookiesBtn": "Импорт cookie",
+    "importCookiesPlaceholder": "Вставьте заголовок Cookie (oauth_token=...), cookies.txt, JSON или oauth_token",
+    "cookiesImported": "Cookie SoundCloud импортированы",
+    "applyCookies": "Применить"
   },
   "recovery": {
     "title": "Сессия прервана",
@@ -295,6 +323,8 @@
     "cachedLyrics": "Кэш (своя лирика)"
   },
   "playlist": {
+    "addTracks": "Добавить песни",
+    "addTrack": "Добавить",
     "playAll": "Воспроизвести",
     "shuffle": "Перемешать",
     "tracks_one": "{{count}} трек",
@@ -370,6 +400,10 @@
     }
   },
   "library": {
+    "searchArtists": "Поиск артистов",
+    "searchAlbums": "Поиск альбомов",
+    "searchSongs": "Поиск песен",
+    "noSongs": "Здесь появятся песни, которые ты лайкнул или добавил в плейлист.",
     "soundprint": "Твой звуковой отпечаток",
     "playYourSound": "Играть твой звук",
     "greetMorning": "Доброе утро, {{name}}",

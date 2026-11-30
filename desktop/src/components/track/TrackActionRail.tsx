@@ -2,13 +2,11 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { ListPlus, MicVocal } from '../../lib/icons';
 import { useLyricsStore } from '../../stores/lyrics';
-import type { Track } from '../../stores/player';
+import { type Track, usePlayerStore } from '../../stores/player';
 import { AddToPlaylistDialog } from '../music/AddToPlaylistDialog';
 import { SharingToggle } from '../music/SharingToggle';
-import { CopyIconAction, DownloadButton, IconAction, LikeBtn, PlayPill } from './actions';
+import { CopyIconAction, DownloadButton, LikeBtn, PlayPill } from './actions';
 
-/** Hero transport + engagement + utility rail. Lives OUTSIDE the genre-scoped
- *  wave wrapper, so play/like keep the user's own accent. */
 export const TrackActionRail = React.memo(function TrackActionRail({
   track,
   isPlaying,
@@ -24,28 +22,27 @@ export const TrackActionRail = React.memo(function TrackActionRail({
   const openLyrics = useLyricsStore((s) => s.openPanel);
 
   return (
-    <div className="flex items-center gap-3 flex-wrap">
+    <div className="flex flex-wrap items-center justify-center gap-2 @min-[450px]:justify-start">
       <PlayPill isPlaying={isPlaying} onClick={onPlay} />
       <LikeBtn trackUrn={track.urn} count={track.favoritings_count ?? track.likes_count} />
-      <div
-        className="flex items-center gap-0.5 h-11 px-1.5 rounded-2xl"
-        style={{
-          background: 'rgba(255,255,255,0.04)',
-          border: '0.5px solid rgba(255,255,255,0.07)',
+      <button
+        type="button"
+        onClick={() => {
+          if (usePlayerStore.getState().currentTrack?.urn !== track.urn) onPlay();
+          openLyrics({ tab: 'lyrics', rightPanelOpen: true });
         }}
+        className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/10 px-3 text-sm font-medium text-white/85 transition-colors hover:bg-white/[0.08] active:scale-[0.98] cursor-pointer"
       >
-        <IconAction
-          icon={<MicVocal size={16} />}
-          label={t('track.lyrics')}
-          onClick={() => openLyrics('lyrics')}
-        />
-        <span className="w-px h-5 bg-white/[0.08] mx-0.5" aria-hidden />
-        <AddToPlaylistDialog trackUrns={[track.urn]}>
+        <MicVocal size={16} />
+        {t('track.lyrics')}
+      </button>
+      <div className="flex items-center gap-0.5">
+        <AddToPlaylistDialog tracks={[track]}>
           <button
             type="button"
             title={t('playlist.addToPlaylist')}
             aria-label={t('playlist.addToPlaylist')}
-            className="inline-flex items-center justify-center w-10 h-10 rounded-xl text-white/60 hover:text-white/95 hover:bg-white/[0.07] transition-all duration-200 cursor-pointer"
+            className="inline-flex items-center justify-center size-10 rounded-lg text-white/65 hover:text-white hover:bg-white/[0.08] transition-colors active:scale-95 cursor-pointer"
           >
             <ListPlus size={16} />
           </button>

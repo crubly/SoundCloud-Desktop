@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { art, durLong } from '../../lib/formatters';
 import type { Playlist } from '../../lib/hooks';
-import { Music, Star } from '../../lib/icons';
+import { Music } from '../../lib/icons';
 import { rawPlaylistCover } from '../../lib/playlist-cover';
 import type { Track } from '../../stores/player';
 import { PlaylistActions } from './PlaylistActions';
@@ -63,14 +63,6 @@ export const PlaylistHero = React.memo(function PlaylistHero({
             <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-white leading-tight truncate">
               {playlist.title}
             </h1>
-            {isPinned && (
-              <Star
-                size={18}
-                fill="var(--color-accent)"
-                strokeWidth={0}
-                className="text-accent shrink-0"
-              />
-            )}
           </div>
 
           <div className="flex items-center gap-2 text-[13.5px] font-medium text-white/55">

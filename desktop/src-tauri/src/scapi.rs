@@ -39,6 +39,35 @@ const COOLDOWN_SECS: u64 = 300;
 /// How long a fetched playlist detail can back the paged `/playlists/{id}/tracks`.
 const PLAYLIST_CACHE_TTL: Duration = Duration::from_secs(120);
 
+static AUTH: std::sync::RwLock<Option<crate::auth::ScAuth>> = std::sync::RwLock::new(None);
+
+pub fn set_auth(auth: Option<crate::auth::ScAuth>) {
+    if let Ok(mut guard) = AUTH.write() {
+        *guard = auth;
+    }
+}
+
+fn has_auth() -> bool {
+    AUTH.read()
+        .ok()
+        .and_then(|g| g.as_ref().map(|a| a.oauth_token.is_some() || a.cookie_header.is_some()))
+        .unwrap_or(false)
+}
+
+fn apply_auth(mut req: wreq::RequestBuilder) -> wreq::RequestBuilder {
+    if let Ok(guard) = AUTH.read()
+        && let Some(auth) = guard.as_ref()
+    {
+        if let Some(token) = auth.oauth_token.as_deref() {
+            req = req.header("Authorization", format!("OAuth {token}"));
+        }
+        if let Some(cookies) = auth.cookie_header.as_deref() {
+            req = req.header("Cookie", cookies);
+        }
+    }
+    req
+}
+
 fn now_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -125,11 +154,13 @@ impl ScCatalog {
     }
 
     async fn fetch_client_id(&self) -> Result<String, String> {
-        let resp = self
-            .client
-            .get(SC_WEB)
-            .header("User-Agent", SC_USER_AGENT)
-            .timeout(REQUEST_TIMEOUT)
+        let req = apply_auth(
+            self.client
+                .get(SC_WEB)
+                .header("User-Agent", SC_USER_AGENT)
+                .timeout(REQUEST_TIMEOUT),
+        );
+        let resp = req
             .send()
             .await
             .map_err(|e| format!("fetch soundcloud.com: {e}"))?;
@@ -142,11 +173,13 @@ impl ScCatalog {
     }
 
     async fn get_json(&self, url: &str) -> Result<Value, String> {
-        let resp = self
-            .client
-            .get(url)
-            .header("User-Agent", SC_USER_AGENT)
-            .timeout(REQUEST_TIMEOUT)
+        let req = apply_auth(
+            self.client
+                .get(url)
+                .header("User-Agent", SC_USER_AGENT)
+                .timeout(REQUEST_TIMEOUT),
+        );
+        let resp = req
             .send()
             .await
             .map_err(|e| format!("request: {e}"))?;
@@ -157,6 +190,33 @@ impl ScCatalog {
         resp.json::<Value>()
             .await
             .map_err(|e| format!("decode: {e}"))
+    }
+
+    async fn mutate_json(&self, method: &warp::http::Method, path: &str) -> Result<Value, String> {
+        let cid = self.client_id().await?;
+        let url = build_sc_url(path, &cid, &[]);
+        let builder = match *method {
+            warp::http::Method::PUT => self.client.put(&url),
+            warp::http::Method::DELETE => self.client.delete(&url),
+            _ => self.client.post(&url),
+        };
+        let req = apply_auth(
+            builder
+                .header("User-Agent", SC_USER_AGENT)
+                .header("Content-Length", "0")
+                .timeout(REQUEST_TIMEOUT),
+        );
+        let resp = req.send().await.map_err(|e| format!("request: {e}"))?;
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(format!("HTTP {status}"));
+        }
+        let text = resp.text().await.unwrap_or_default();
+        if text.trim().is_empty() {
+            Ok(json!({ "ok": true }))
+        } else {
+            Ok(serde_json::from_str(&text).unwrap_or_else(|_| json!({ "ok": true })))
+        }
     }
 
     /// Perform a GET against api-v2.soundcloud.com with a fresh `client_id`.
@@ -484,7 +544,35 @@ fn page_params(q: &HashMap<String, String>) -> (usize, usize) {
     (page, size)
 }
 
-async fn route_catalog(c: &ScCatalog, path: &str, q: &HashMap<String, String>) -> Result<Value, String> {
+async fn chart_tracks(c: &ScCatalog, genre: &str, size: usize) -> Result<Vec<Value>, String> {
+    let chart = c
+        .get(
+            "/charts",
+            &[
+                ("kind".into(), "trending".into()),
+                ("genre".into(), format!("soundcloud:genres:{genre}")),
+                ("limit".into(), size.to_string()),
+                ("linked_partitioning".into(), "true".into()),
+            ],
+        )
+        .await?;
+
+    Ok(chart
+        .get("collection")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.get("track").or_else(|| item.get("urn").map(|_| item)))
+        .cloned()
+        .collect())
+}
+
+async fn route_catalog(
+    c: &ScCatalog,
+    method: &warp::http::Method,
+    path: &str,
+    q: &HashMap<String, String>,
+) -> Result<Value, String> {
     let trimmed = path.trim_end_matches('/').trim_start_matches('/');
     let segments: Vec<&str> = trimmed.split('/').filter(|s| !s.is_empty()).collect();
     if segments.is_empty() {
@@ -502,18 +590,17 @@ async fn route_catalog(c: &ScCatalog, path: &str, q: &HashMap<String, String>) -
                 c.get("/tracks", &[("ids".into(), ids.join(","))]).await
             } else if let Some(query) = q.get("q").filter(|s| !s.is_empty()) {
                 let offset = ((page - 1) * size).to_string();
-                let v = c
-                    .get(
-                        "/search/tracks",
-                        &[
-                            ("q".into(), query.clone()),
-                            ("limit".into(), size.to_string()),
-                            ("offset".into(), offset),
-                            ("linked_partitioning".into(), "true".into()),
-                            ("access".into(), "playable".into()),
-                        ],
-                    )
-                    .await?;
+                let mut params = vec![
+                    ("q", query.clone()),
+                    ("limit", size.to_string()),
+                    ("offset", offset),
+                    ("linked_partitioning", "true".into()),
+                    ("access", "playable".into()),
+                ];
+                if q.get("recent").is_some_and(|value| value == "1") {
+                    params.push(("filter.created_at", "last_month".into()));
+                }
+                let v = c.get("/search/tracks", &params).await?;
                 Ok(wrap_page(v, page, size))
             } else {
                 let offset = ((page - 1) * size).to_string();
@@ -583,18 +670,37 @@ async fn route_catalog(c: &ScCatalog, path: &str, q: &HashMap<String, String>) -
         ["playlists"] => {
             if let Some(query) = q.get("q").filter(|s| !s.is_empty()) {
                 let offset = ((page - 1) * size).to_string();
-                let v = c
-                    .get(
-                        "/search/playlists",
-                        &[
-                            ("q".into(), query.clone()),
-                            ("limit".into(), size.to_string()),
-                            ("offset".into(), offset),
-                            ("linked_partitioning".into(), "true".into()),
-                            ("access".into(), "playable".into()),
-                        ],
-                    )
-                    .await?;
+                let params = [
+                    ("q", query.clone()),
+                    ("limit", size.to_string()),
+                    ("offset", offset),
+                    ("linked_partitioning", "true".into()),
+                    ("access", "playable".into()),
+                ];
+                let albums = q.get("kind").is_some_and(|kind| kind == "album");
+                let v = if albums {
+                    match c.get("/search/albums", &params).await {
+                        Ok(albums) => albums,
+                        Err(_) => {
+                            let mut playlists = c.get("/search/playlists", &params).await?;
+                            if let Some(collection) =
+                                playlists.get_mut("collection").and_then(Value::as_array_mut)
+                            {
+                                collection.retain(|item| {
+                                    item.get("is_album").and_then(Value::as_bool) == Some(true)
+                                        || item.get("kind").and_then(Value::as_str) == Some("album")
+                                        || matches!(
+                                            item.get("set_type").and_then(Value::as_str),
+                                            Some("album" | "ep" | "single" | "compilation")
+                                        )
+                                });
+                            }
+                            playlists
+                        }
+                    }
+                } else {
+                    c.get("/search/playlists", &params).await?
+                };
                 Ok(wrap_page(v, page, size))
             } else {
                 Err("playlists list requires ?q=".into())
@@ -782,31 +888,37 @@ async fn route_catalog(c: &ScCatalog, path: &str, q: &HashMap<String, String>) -
         }
 
         // ── Featured ──
+        ["charts"] => {
+            let genre = q.get("genre").map(String::as_str).unwrap_or("all-music");
+            if !matches!(
+                genre,
+                "all-music" | "hiphoprap" | "electronic" | "house" | "pop" | "alternativerock"
+            ) {
+                return Err("not found".into());
+            }
+            let tracks = chart_tracks(c, genre, size).await?;
+            Ok(json!({ "collection": tracks, "page": 1, "page_size": size, "has_more": false }))
+        }
         ["featured"] => {
-            // Трендовый чарт SC → hero-карточка приложения (FeaturedResponse).
-            let v = c
-                .get(
-                    "/charts",
-                    &[
-                        ("kind".into(), "trending".into()),
-                        ("genre".into(), "soundcloud:genres:all-music".into()),
-                        ("limit".into(), "1".into()),
-                        ("linked_partitioning".into(), "true".into()),
-                    ],
-                )
-                .await?;
-            let data = v
-                .get("collection")
-                .and_then(|c| c.as_array())
-                .and_then(|a| a.first())
-                // /charts кладёт элементы как {score, track} — hero нужен сам трек.
-                .and_then(|item| item.get("track").or(Some(item)))
-                .cloned();
+            let data = chart_tracks(c, "all-music", 1).await?.into_iter().next();
             Ok(json!({ "type": "track", "data": data }))
         }
 
-        // ── Things that only existed on the old backend ──
-        ["likes", "tracks", _id] | ["likes", "playlists", _id] => Ok(json!({ "liked": false })),
+        // ── Likes & Followings (authenticated when SoundCloud cookies are set) ──
+        ["likes", "tracks", id] => {
+            let id = strip_urn(id);
+            if has_auth() && (*method == warp::http::Method::PUT || *method == warp::http::Method::DELETE) {
+                return c.mutate_json(method, &format!("/me/track_likes/{id}")).await;
+            }
+            Ok(json!({ "liked": false }))
+        }
+        ["likes", "playlists", id] => {
+            let id = strip_urn(id);
+            if has_auth() && (*method == warp::http::Method::PUT || *method == warp::http::Method::DELETE) {
+                return c.mutate_json(method, &format!("/me/playlist_likes/{id}")).await;
+            }
+            Ok(json!({ "liked": false }))
+        }
         ["dislikes", "status", _id] => Ok(json!({ "disliked": false })),
         ["dislikes", "ids"] => Ok(json!({ "ids": [] })),
         ["dislikes", _id] => Ok(json!({ "ok": true })),
@@ -868,18 +980,120 @@ async fn route_catalog(c: &ScCatalog, path: &str, q: &HashMap<String, String>) -
         ["history", ..] => Ok(empty_page(page, size)),
         ["events", ..] => Ok(json!({ "ok": true })),
 
-        // ── "My" endpoints — no SoundCloud session on this build; return local
-        //    empties so the UI renders gracefully instead of spamming 401s. ──
-        ["me", "playlists"]
-        | ["me", "likes", "playlists"]
-        | ["me", "likes", "tracks"]
-        | ["me", "followings"]
-        | ["me", "followings", "tracks"] => Ok(empty_page(page, size)),
-        ["me", "followings", _id] => Ok(json!({ "following": false })),
+        // ── "My" endpoints — backed by SoundCloud cookies + oauth_token when signed in ──
+        ["me", "playlists"] => {
+            if !has_auth() {
+                return Ok(empty_page(page, size));
+            }
+            let offset = ((page - 1) * size).to_string();
+            let v = c
+                .get(
+                    "/me/playlists",
+                    &[
+                        ("limit", size.to_string()),
+                        ("offset", offset),
+                        ("linked_partitioning", "true".into()),
+                    ],
+                )
+                .await?;
+            Ok(wrap_page(v, page, size))
+        }
+        ["me", "likes", "playlists"] => {
+            if !has_auth() {
+                return Ok(empty_page(page, size));
+            }
+            let offset = ((page - 1) * size).to_string();
+            let mut v = c
+                .get(
+                    "/me/playlist_likes",
+                    &[
+                        ("limit", size.to_string()),
+                        ("offset", offset),
+                        ("linked_partitioning", "true".into()),
+                    ],
+                )
+                .await?;
+            unwrap_collection_field(&mut v, "playlist");
+            Ok(wrap_page(v, page, size))
+        }
+        ["me", "likes", "tracks"] => {
+            if !has_auth() {
+                return Ok(empty_page(page, size));
+            }
+            let offset = ((page - 1) * size).to_string();
+            let mut v = c
+                .get(
+                    "/me/track_likes",
+                    &[
+                        ("limit", size.to_string()),
+                        ("offset", offset),
+                        ("linked_partitioning", "true".into()),
+                    ],
+                )
+                .await?;
+            unwrap_collection_field(&mut v, "track");
+            Ok(wrap_page(v, page, size))
+        }
+        ["me", "followings"] => {
+            if !has_auth() {
+                return Ok(empty_page(page, size));
+            }
+            let offset = ((page - 1) * size).to_string();
+            let v = c
+                .get(
+                    "/me/followings",
+                    &[
+                        ("limit", size.to_string()),
+                        ("offset", offset),
+                        ("linked_partitioning", "true".into()),
+                    ],
+                )
+                .await?;
+            Ok(wrap_page(v, page, size))
+        }
+        ["me", "followings", "tracks"] => {
+            if !has_auth() {
+                return Ok(empty_page(page, size));
+            }
+            let offset = ((page - 1) * size).to_string();
+            let mut v = c
+                .get(
+                    "/stream",
+                    &[
+                        ("limit", size.to_string()),
+                        ("offset", offset),
+                        ("linked_partitioning", "true".into()),
+                    ],
+                )
+                .await?;
+            unwrap_collection_field(&mut v, "track");
+            Ok(wrap_page(v, page, size))
+        }
+        ["me", "followings", id] => {
+            let id = strip_urn(id);
+            if !has_auth() {
+                return Ok(json!({ "following": false }));
+            }
+            if *method == warp::http::Method::PUT || *method == warp::http::Method::DELETE {
+                return c.mutate_json(method, &format!("/me/followings/{id}")).await;
+            }
+            match c.get(&format!("/me/followings/{id}"), &[]).await {
+                Ok(_) => Ok(json!({ "following": true })),
+                Err(_) => Ok(json!({ "following": false })),
+            }
+        }
         ["me", "aura"] => Ok(json!({ "aura_id": null, "custom_hex": null })),
         ["me", "subscription"] => Ok(json!({ "premium": false })),
-        ["me", "cold"] => Ok(json!({ "id": null, "username": null })),
-        ["auth", ..] => Ok(json!({ "authenticated": false })),
+        ["me", "cold"] | ["me"] => {
+            if !has_auth() {
+                return Ok(json!({ "id": null, "username": null }));
+            }
+            match c.get("/me", &[]).await {
+                Ok(v) => Ok(v),
+                Err(_) => Ok(json!({ "id": null, "username": null })),
+            }
+        }
+        ["auth", ..] => Ok(json!({ "authenticated": has_auth() })),
         ["subscription", ..] => Ok(json!({ "premium": false })),
         ["me", ..] => Ok(json!({})),
 
@@ -904,7 +1118,18 @@ fn reply_for(result: Result<Value, String>) -> ScReply {
     }
 }
 
+fn unwrap_collection_field(v: &mut Value, field: &str) {
+    if let Some(arr) = v.get_mut("collection").and_then(Value::as_array_mut) {
+        let extracted: Vec<Value> = arr
+            .iter()
+            .filter_map(|item| item.get(field).cloned().or_else(|| item.get("urn").map(|_| item.clone())))
+            .collect();
+        *arr = extracted;
+    }
+}
+
 pub async fn handle(
+    method: warp::http::Method,
     full: warp::path::FullPath,
     q: HashMap<String, String>,
 ) -> Result<ScReply, warp::Rejection> {
@@ -915,11 +1140,12 @@ pub async fn handle(
     if path.starts_with("/p/") || path.starts_with("/img/") {
         return Ok(err_json(404, "not found"));
     }
-    Ok(reply_for(route_catalog(c, path, &q).await))
+    Ok(reply_for(route_catalog(c, &method, path, &q).await))
 }
 
 pub fn routes() -> impl Filter<Extract = impl warp::Reply, Error = warp::Rejection> + Clone {
-    warp::path::full()
+    warp::method()
+        .and(warp::path::full())
         .and(warp::query::<HashMap<String, String>>())
         .and_then(handle)
 }

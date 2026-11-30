@@ -4,7 +4,6 @@ import { getCurrentTime, seek } from '../../../lib/audio';
 import { ago, art, durLong } from '../../../lib/formatters';
 import { type Comment, useTrackComments } from '../../../lib/hooks';
 import { Loader2, MessageCircle } from '../../../lib/icons';
-import { usePerfMode } from '../../../lib/perf';
 
 const TimedCommentCard = React.memo(
   ({
@@ -13,7 +12,7 @@ const TimedCommentCard = React.memo(
     onSeek,
   }: {
     comment: Comment;
-    state: 'past' | 'active' | 'future';
+    state: 'active' | 'inactive';
     onSeek: (seconds: number) => void;
   }) => {
     const avatar = art(comment.user.avatar_url, 'small');
@@ -23,12 +22,10 @@ const TimedCommentCard = React.memo(
       <button
         type="button"
         onClick={() => onSeek(commentTime)}
-        className={`w-full text-left rounded-2xl border px-4 py-3 transition-all duration-300 cursor-pointer ${
+        className={`w-full rounded-lg border px-3 py-3 text-left transition-colors active:scale-[0.985] cursor-pointer ${
           state === 'active'
-            ? 'bg-gradient-to-br from-white/[0.14] to-white/[0.08] border-white/14 ring-1 ring-accent/25 shadow-[0_16px_36px_rgba(0,0,0,0.26)]'
-            : state === 'past'
-              ? 'bg-white/[0.025] border-white/[0.035] hover:bg-white/[0.04]'
-              : 'bg-white/[0.045] border-white/[0.05] hover:bg-white/[0.06]'
+            ? 'bg-[#232327] border-white/15'
+            : 'border-white/[0.07] hover:bg-white/[0.06]'
         }`}
       >
         <div className="flex items-start gap-3">
@@ -44,16 +41,16 @@ const TimedCommentCard = React.memo(
               </span>
               <span
                 className={`text-[10px] tabular-nums shrink-0 ${
-                  state === 'active' ? 'text-accent' : 'text-white/30'
+                  state === 'active' ? 'text-white' : 'text-white/60'
                 }`}
               >
                 {durLong(comment.timestamp ?? 0)}
               </span>
-              <span className="text-[10px] text-white/18 ml-auto shrink-0">
+              <span className="text-[10px] text-white/55 ml-auto shrink-0">
                 {ago(comment.created_at)}
               </span>
             </div>
-            <p className="selectable mt-1 text-[13px] leading-relaxed text-white/58 break-words">
+            <p className="selectable mt-1 text-[13px] leading-relaxed text-white/75 break-words">
               {comment.body}
             </p>
           </div>
@@ -65,7 +62,6 @@ const TimedCommentCard = React.memo(
 
 export const TimedCommentsRail = React.memo(({ trackUrn }: { trackUrn: string }) => {
   const { t } = useTranslation();
-  const perf = usePerfMode();
   const containerRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef(new Map<number, HTMLDivElement>());
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -139,56 +135,47 @@ export const TimedCommentsRail = React.memo(({ trackUrn }: { trackUrn: string })
     const item = itemRefs.current.get(timedComments[focusIndex]?.id ?? -1);
     if (!container || !item) return;
     const top = item.offsetTop - container.clientHeight / 2 + item.clientHeight / 2;
-    container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    container.scrollTo({
+      top: Math.max(0, top),
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
   }, [focusIndex, timedComments]);
 
   if (isLoading && timedComments.length === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-3">
-        <Loader2 size={24} className="animate-spin text-white/15" />
-        <p className="text-[13px] text-white/25">{t('track.comments')}</p>
+        <Loader2 size={24} className="animate-spin text-white/55 motion-reduce:animate-none" />
+        <p className="text-sm text-white/65">{t('track.comments')}</p>
       </div>
     );
   }
 
   if (timedComments.length === 0) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-4 px-12 text-center">
-        <MessageCircle size={40} className="text-white/[0.06]" />
-        <p className="text-[15px] text-white/30 font-medium">{t('track.noComments')}</p>
+      <div className="flex-1 flex flex-col items-center justify-center gap-3 px-4 text-center">
+        <MessageCircle size={20} className="text-white/55" />
+        <p className="text-sm text-white/65 font-medium">{t('track.noComments')}</p>
       </div>
     );
   }
 
   return (
-    <div className="flex-1 min-h-0 px-8 pb-8">
+    <div className="min-h-0 flex-1">
       <div
         ref={containerRef}
-        className="h-full overflow-y-auto scrollbar-hide px-4 py-[32vh] space-y-3 relative"
+        className="relative h-full space-y-2 overflow-y-auto overscroll-contain scrollbar-hide px-3 py-5 sm:px-4"
         style={{
           maskImage: 'linear-gradient(transparent 0%, black 12%, black 88%, transparent 100%)',
         }}
       >
         {timedComments.map((comment, index) => {
-          const state = index < activeIndex ? 'past' : index === activeIndex ? 'active' : 'future';
-          const distance = Math.abs(index - focusIndex);
-          const scale = Math.max(0.9, 1 - distance * 0.035);
-          const opacity =
-            state === 'active' ? 1 : Math.max(0.28, distance === 0 ? 0.94 : 1 - distance * 0.15);
-          const cardBlur = perf.blur(distance >= 4 ? 1.5 : distance >= 2 ? 0.6 : 0);
-
+          const state = index === activeIndex ? 'active' : 'inactive';
           return (
             <div
               key={comment.id}
               ref={(node) => {
                 if (node) itemRefs.current.set(comment.id, node);
                 else itemRefs.current.delete(comment.id);
-              }}
-              className="relative"
-              style={{
-                transform: `scale(${scale}) translateZ(0)`,
-                opacity,
-                filter: cardBlur > 0 ? `blur(${cardBlur}px)` : 'none',
               }}
             >
               <TimedCommentCard

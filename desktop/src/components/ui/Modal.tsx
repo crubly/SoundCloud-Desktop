@@ -12,12 +12,13 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { X } from '../../lib/icons';
 
 /** Custom modal — no Radix. Radix Dialog's data-state CSS animations don't fire
  *  under this Tauri/WebKitGTK build, so the shell is a plain portal whose open/
  *  close is driven by a JS-toggled `data-state` + CSS transitions (rock-solid,
- *  same as any hover). Premium dark glass + soft accent-glow halo. API mirrors
+ *  same as any hover). API mirrors
  *  the bits we used: Modal / ModalTrigger / ModalContent / ModalTitle /
  *  ModalDescription / ModalClose. */
 
@@ -168,6 +169,7 @@ export function ModalContent({
   showClose?: boolean;
   zClass?: string;
 }) {
+  const { t } = useTranslation();
   const { open, setOpen, titleId } = useCtx();
   const { mounted, state } = usePresence(open, 200);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -214,37 +216,12 @@ export function ModalContent({
         className={`modal-content fixed ${zClass} left-1/2 top-1/2 w-full ${WIDTH[size]} max-w-[95vw] outline-none`}
       >
         <div
-          className={`relative overflow-hidden rounded-[1.75rem] ${className ?? ''}`}
-          style={{
-            border: '0.5px solid rgba(255,255,255,0.12)',
-            background: 'linear-gradient(168deg, rgba(23,22,28,0.97), rgba(10,9,13,0.99))',
-            boxShadow:
-              '0 40px 110px rgba(0,0,0,0.62), 0 0 80px var(--color-accent-glow), inset 0 1px 0 rgba(255,255,255,0.08)',
-          }}
+          className={`relative overflow-hidden rounded-xl border border-white/10 bg-[#18181b] shadow-2xl shadow-black/55 ${className ?? ''}`}
         >
-          {/* soft accent wash from the top — the accent, kept subtle */}
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 h-28"
-            style={{
-              background:
-                'radial-gradient(80% 100% at 50% 0%, var(--color-accent-glow), transparent 72%)',
-              opacity: 0.7,
-            }}
-          />
-          {/* specular hairline */}
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-x-8 top-0 h-px"
-            style={{
-              background:
-                'linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent)',
-            }}
-          />
           {showClose && (
             <button
               type="button"
-              aria-label="Close"
+              aria-label={t('common.close')}
               onClick={() => setOpen(false)}
               className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-full text-white/40 hover:text-white/90 hover:bg-white/[0.08] transition-all duration-200 cursor-pointer"
             >

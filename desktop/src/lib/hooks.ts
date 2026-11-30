@@ -748,10 +748,16 @@ export function useSearchTracks(q: string) {
   return { tracks: query.items, ...query };
 }
 
-export function useSearchPlaylists(q: string) {
+export function useSearchPlaylists(q: string, albumsOnly = false) {
   const query = usePagedQuery<Playlist>({
-    queryKey: ['search', 'playlists', q],
-    url: (page, limit) => pagedUrl('/playlists', page, limit, `q=${encodeURIComponent(q)}`),
+    queryKey: ['search', 'playlists', q, albumsOnly],
+    url: (page, limit) =>
+      pagedUrl(
+        '/playlists',
+        page,
+        limit,
+        `q=${encodeURIComponent(q)}${albumsOnly ? '&kind=album' : ''}`,
+      ),
     limit: 20,
     staleTime: SEARCH_CACHE_MS,
     maxPages: 5,

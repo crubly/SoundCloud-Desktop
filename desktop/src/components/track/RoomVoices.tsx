@@ -4,7 +4,6 @@ import { fc } from '../../lib/formatters';
 import type { Comment } from '../../lib/hooks';
 import { Loader2, MessageCircle } from '../../lib/icons';
 import { CommentForm, VoiceCard } from './comments';
-import type { TrackAura } from './useTrackAura';
 
 /** Listeners' Voices — the room's wall of voice-cards. Every timestamped comment
  *  is a clickable jump-cut into the song; the composer pins to the live moment. */
@@ -16,7 +15,6 @@ export const RoomVoices = React.memo(function RoomVoices({
   fetchingMore,
   sentinelRef,
   isCurrent,
-  aura,
   onSeek,
 }: {
   trackUrn: string;
@@ -26,7 +24,6 @@ export const RoomVoices = React.memo(function RoomVoices({
   fetchingMore: boolean;
   sentinelRef: React.Ref<HTMLDivElement>;
   isCurrent: boolean;
-  aura: TrackAura;
   onSeek: (seconds: number) => void;
 }) {
   const { t } = useTranslation();
@@ -36,7 +33,7 @@ export const RoomVoices = React.memo(function RoomVoices({
       <div className="flex items-center gap-3">
         <span
           className="w-7 h-7 rounded-full flex items-center justify-center shrink-0"
-          style={{ background: aura.accentSoft, color: aura.accent }}
+          style={{ background: '#232327', color: '#e7e7e7' }}
         >
           <MessageCircle size={14} />
         </span>
@@ -54,8 +51,8 @@ export const RoomVoices = React.memo(function RoomVoices({
       <CommentForm
         trackUrn={trackUrn}
         isCurrent={isCurrent}
-        accent={aura.accent}
-        accentSoft={aura.accentSoft}
+        accent="#e7e7e7"
+        accentSoft="#232327"
       />
 
       {loading ? (
@@ -73,7 +70,7 @@ export const RoomVoices = React.memo(function RoomVoices({
           >
             <MessageCircle size={24} className="text-white/15" />
           </div>
-          <p className="text-white/30 text-sm">{t('track.noComments')}</p>
+          <p className="text-white/60 text-sm">{t('track.noComments')}</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -81,9 +78,9 @@ export const RoomVoices = React.memo(function RoomVoices({
             <VoiceCard
               key={c.id}
               comment={c}
-              accent={aura.accent}
-              accentSoft={aura.accentSoft}
-              accentGlow={aura.accentGlow}
+              accent="#e7e7e7"
+              accentSoft="#232327"
+              accentGlow="transparent"
               onSeek={onSeek}
             />
           ))}

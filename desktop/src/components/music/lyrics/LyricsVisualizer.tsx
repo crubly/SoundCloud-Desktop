@@ -8,29 +8,6 @@ import React, { useEffect, useRef } from 'react';
 
 const VIS_BINS = 64;
 
-function readAccentRgb(): [number, number, number] {
-  if (typeof window === 'undefined') return [255, 85, 0];
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim();
-  if (raw.startsWith('#')) {
-    const hex = raw.slice(1);
-    const v =
-      hex.length === 3
-        ? hex
-            .split('')
-            .map((c) => c + c)
-            .join('')
-        : hex;
-    return [
-      Number.parseInt(v.slice(0, 2), 16),
-      Number.parseInt(v.slice(2, 4), 16),
-      Number.parseInt(v.slice(4, 6), 16),
-    ];
-  }
-  const m = raw.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
-  if (m) return [+m[1], +m[2], +m[3]];
-  return [255, 85, 0];
-}
-
 export const LyricsVisualizer = React.memo(() => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -48,7 +25,7 @@ export const LyricsVisualizer = React.memo(() => {
     const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
 
-    const accent = readAccentRgb();
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
     let cssW = 0;
     let cssH = 0;
@@ -122,47 +99,12 @@ export const LyricsVisualizer = React.memo(() => {
         ctx.lineTo(xs[VIS_BINS - 1], baseY - smoothedBins[VIS_BINS - 1] * maxAmp * ampScale);
       };
 
-      // Filled body with vertical accent gradient.
-      const fillGrad = ctx.createLinearGradient(0, 0, 0, cssH);
-      fillGrad.addColorStop(0, `rgba(${accent[0]}, ${accent[1]}, ${accent[2]}, 0)`);
-      fillGrad.addColorStop(
-        0.5,
-        `rgba(${accent[0]}, ${accent[1]}, ${accent[2]}, ${(0.18 * Math.min(1, peak * 1.3)).toFixed(3)})`,
-      );
-      fillGrad.addColorStop(
-        1,
-        `rgba(${accent[0]}, ${accent[1]}, ${accent[2]}, ${(0.32 * Math.min(1, peak * 1.3)).toFixed(3)})`,
-      );
-
-      tracePath(1.0);
-      ctx.lineTo(cssW, baseY);
-      ctx.lineTo(0, baseY);
-      ctx.closePath();
-      ctx.fillStyle = fillGrad;
-      ctx.fill();
-
-      // Strokes — 3 layered for depth.
-      const drawStroke = (
-        ampScale: number,
-        alphaMul: number,
-        hueAccent: boolean,
-        lineW: number,
-      ) => {
-        tracePath(ampScale);
-        const [rC, gC, bC] = hueAccent ? accent : [255, 255, 255];
-        const peakAlpha = (0.45 + 0.4 * Math.min(1, peak)) * alphaMul;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = lineW;
-        ctx.strokeStyle = `rgba(${rC}, ${gC}, ${bC}, ${peakAlpha.toFixed(3)})`;
-        ctx.shadowBlur = 24 * alphaMul;
-        ctx.shadowColor = `rgba(${rC}, ${gC}, ${bC}, ${(peakAlpha * 0.6).toFixed(3)})`;
-        ctx.stroke();
-      };
-
-      drawStroke(1.0, 1.0, true, 2.4);
-      drawStroke(0.78, 0.5, false, 1.2);
-      ctx.shadowBlur = 0;
+      tracePath(1);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.16 * Math.min(1, peak * 2)})`;
+      ctx.stroke();
     };
 
     let rafId = 0;
@@ -232,7 +174,7 @@ export const LyricsVisualizer = React.memo(() => {
       ref={wrapRef}
       className="absolute inset-x-0 bottom-0 z-0 pointer-events-none"
       style={{
-        height: 'clamp(320px, 62vh, 100vh)',
+        height: 'min(36vh, 240px)',
         // Hard floor at bottom (full opacity until ~78% from the top of the canvas)
         // and a soft fade upward — so the wave reads as rooted to the very edge.
         maskImage: 'linear-gradient(to top, black 0%, black 60%, transparent 100%)',

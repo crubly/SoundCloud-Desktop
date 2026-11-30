@@ -252,6 +252,10 @@ pub fn run() {
             auth::auth_set_session,
             auth::auth_logout,
             auth::auth_set_premium,
+            auth::sc_auth_login,
+            auth::sc_auth_import_cookies,
+            auth::sc_auth_export_cookies,
+            auth::sc_auth_save_cookies,
             network::edge::edge_config,
             network::edge::edge_note,
         ])

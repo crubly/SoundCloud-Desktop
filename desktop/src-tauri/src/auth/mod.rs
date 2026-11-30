@@ -1,37 +1,85 @@
-//! Single source of truth for the auth session token.
+//! Single source of truth for the SoundCloud auth session & exported cookies.
 //!
-//! Rust owns the token: mutations (login / QR / logout) flow through these
-//! commands, the value is persisted atomically and revoked server-side on
-//! logout, and every change is broadcast as `auth:changed` to all webviews.
-//! The frontend keeps a read-only mirror for the `x-session-id` header.
-//! Also persists the premium flag for offline-bootstrap routing to the star host.
+//! Rust owns the `oauth_token` and exported `.soundcloud.com` cookies:
+//! mutations (SoundCloud web login, cookie import, logout) flow through these
+//! commands, the state is persisted atomically, propagated to `scapi` and
+//! `track_cache` (`sc_anon`), and broadcast as `auth:changed` to all webviews.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use crate::rt::AppHandle;
-use tauri::{Emitter, State};
+use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tokio::sync::RwLock;
 
 use crate::app::diagnostics::log_native;
+use crate::rt::AppHandle;
 
 const SESSION_FILE: &str = "auth_session.json";
 const LEGACY_FILE: &str = "sc-auth.json";
 const EVENT: &str = "auth:changed";
+const LOGIN_WINDOW_LABEL: &str = "sc-login";
+const SC_SIGNIN_URL: &str = "https://soundcloud.com/signin";
+const SC_WEB_URL: &str = "https://soundcloud.com";
+const SC_API_V2_URL: &str = "https://api-v2.soundcloud.com";
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct StoredCookie {
+    pub name: String,
+    pub value: String,
+    pub domain: String,
+    pub path: String,
+    #[serde(default)]
+    pub expires: Option<i64>,
+    #[serde(default)]
+    pub http_only: bool,
+    #[serde(default)]
+    pub secure: bool,
+}
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct AuthState {
-    token: Option<String>,
+    pub token: Option<String>,
     #[serde(default)]
-    premium: bool,
+    pub cookie_header: Option<String>,
+    #[serde(default)]
+    pub cookies: Vec<StoredCookie>,
+    #[serde(default)]
+    pub premium: bool,
+}
+
+#[derive(Clone, Default, Debug)]
+pub struct ScAuth {
+    pub oauth_token: Option<String>,
+    pub cookie_header: Option<String>,
+}
+
+impl AuthState {
+    pub fn to_sc_auth(&self) -> Option<ScAuth> {
+        let oauth_token = self.token.as_ref().filter(|t| is_usable(t)).cloned();
+        let cookie_header = self
+            .cookie_header
+            .as_ref()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        if oauth_token.is_none() && cookie_header.is_none() {
+            return None;
+        }
+        Some(ScAuth {
+            oauth_token,
+            cookie_header,
+        })
+    }
 }
 
 pub struct SessionStore {
     path: PathBuf,
     state: RwLock<AuthState>,
+    #[allow(dead_code)]
     http: wreq::Client,
+    #[allow(dead_code)]
     rt: tokio::runtime::Handle,
 }
 
@@ -39,12 +87,14 @@ impl SessionStore {
     pub fn init(
         app_data_dir: PathBuf,
         http: wreq::Client,
-        rt: tokio::runtime::Handle,
+        #[allow(dead_code)]
+    rt: tokio::runtime::Handle,
     ) -> Arc<Self> {
         let path = app_data_dir.join(SESSION_FILE);
         let state = load_state(&path)
             .or_else(|| migrate_legacy(&app_data_dir.join(LEGACY_FILE), &path))
             .unwrap_or_default();
+        sync_runtime_auth(state.to_sc_auth());
         Arc::new(Self {
             path,
             state: RwLock::new(state),
@@ -54,23 +104,25 @@ impl SessionStore {
     }
 }
 
+fn sync_runtime_auth(auth: Option<ScAuth>) {
+    crate::scapi::set_auth(auth.clone());
+    crate::track_cache::set_sc_auth(auth);
+}
+
 fn is_usable(token: &str) -> bool {
     !token.is_empty() && token != "undefined" && token != "null"
 }
 
-/// Token must be usable for the rest of the state to count: premium without a
-/// token doesn't live.
 fn load_state(path: &Path) -> Option<AuthState> {
     let bytes = std::fs::read(path).ok()?;
     let state = serde_json::from_slice::<AuthState>(&bytes).ok()?;
     match &state.token {
         Some(t) if is_usable(t) => Some(state),
+        _ if state.cookie_header.as_deref().is_some_and(|s| !s.is_empty()) => Some(state),
         _ => None,
     }
 }
 
-/// Adopt a token from the old zustand-persist file so upgrading doesn't sign
-/// everyone out. Old shape: `{"state":{"sessionId":"..."},...}`.
 fn migrate_legacy(legacy: &Path, dest: &Path) -> Option<AuthState> {
     let bytes = std::fs::read(legacy).ok()?;
     let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
@@ -80,17 +132,16 @@ fn migrate_legacy(legacy: &Path, dest: &Path) -> Option<AuthState> {
     }
     let state = AuthState {
         token: Some(token),
+        cookie_header: None,
+        cookies: Vec::new(),
         premium: false,
     };
     let _ = write_state(dest, &state);
     Some(state)
 }
 
-/// Atomic write: tmp -> fsync -> rename; `token == None` removes the file.
-/// Either the old state or the fully-written new one survives a crash — never
-/// a partial.
 fn write_state(path: &Path, state: &AuthState) -> std::io::Result<()> {
-    if state.token.is_none() {
+    if state.token.is_none() && state.cookie_header.is_none() {
         return match std::fs::remove_file(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
             _ => Ok(()),
@@ -99,8 +150,7 @@ fn write_state(path: &Path, state: &AuthState) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let bytes = serde_json::to_vec(state)
-        .map_err(std::io::Error::other)?;
+    let bytes = serde_json::to_vec(state).map_err(std::io::Error::other)?;
     let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
     {
         use std::io::Write;
@@ -115,6 +165,250 @@ fn write_state(path: &Path, state: &AuthState) -> std::io::Result<()> {
     Ok(())
 }
 
+fn build_cookie_header(cookies: &[StoredCookie]) -> Option<String> {
+    let mut seen = HashSet::new();
+    let mut pairs = Vec::new();
+    for c in cookies {
+        if c.name.is_empty() || !seen.insert(c.name.as_str()) {
+            continue;
+        }
+        pairs.push(format!("{}={}", c.name, c.value));
+    }
+    if pairs.is_empty() {
+        None
+    } else {
+        Some(pairs.join("; "))
+    }
+}
+
+async fn commit_auth_state(app: &AppHandle, store: &Arc<SessionStore>, new_state: AuthState) {
+    sync_runtime_auth(new_state.to_sc_auth());
+    let mut guard = store.state.write().await;
+    *guard = new_state.clone();
+    if let Err(e) = write_state(&store.path, &guard) {
+        log_native(app, "ERROR", format!("[auth] persist failed: {e}"));
+    }
+    app.emit(EVENT, new_state).ok();
+}
+
+fn extract_cookies_from_webview(win: &tauri::WebviewWindow) -> Option<AuthState> {
+    let mut collected: Vec<StoredCookie> = Vec::new();
+    let mut seen: HashSet<(String, String)> = HashSet::new();
+
+    for raw_url in [SC_WEB_URL, SC_API_V2_URL] {
+        let Ok(url) = raw_url.parse() else {
+            continue;
+        };
+        let Ok(list) = win.cookies_for_url(url) else {
+            continue;
+        };
+        for c in list {
+            let domain = c
+                .domain()
+                .map(str::to_string)
+                .unwrap_or_else(|| ".soundcloud.com".to_string());
+            let key = (c.name().to_string(), domain.clone());
+            if !seen.insert(key) {
+                continue;
+            }
+            let expires = c.expires_datetime().map(|dt| dt.unix_timestamp());
+            collected.push(StoredCookie {
+                name: c.name().to_string(),
+                value: c.value().to_string(),
+                domain,
+                path: c.path().unwrap_or("/").to_string(),
+                expires,
+                http_only: c.http_only().unwrap_or(false),
+                secure: c.secure().unwrap_or(true),
+            });
+        }
+    }
+
+    let oauth_token = collected
+        .iter()
+        .find(|c| c.name == "oauth_token" && is_usable(&c.value))
+        .map(|c| c.value.clone())?;
+
+    let cookie_header = build_cookie_header(&collected);
+    Some(AuthState {
+        token: Some(oauth_token),
+        cookie_header,
+        cookies: collected,
+        premium: false,
+    })
+}
+
+fn parse_cookie_import(input: &str) -> Result<AuthState, String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Err("Empty cookie input".into());
+    }
+
+    // 1. JSON array of cookies
+    if trimmed.starts_with('[') {
+        let cookies: Vec<StoredCookie> =
+            serde_json::from_str(trimmed).map_err(|e| format!("Invalid JSON cookies: {e}"))?;
+        let token = cookies
+            .iter()
+            .find(|c| c.name == "oauth_token" && is_usable(&c.value))
+            .map(|c| c.value.clone());
+        let cookie_header = build_cookie_header(&cookies);
+        if token.is_none() && cookie_header.is_none() {
+            return Err("No valid SoundCloud cookies found in JSON".into());
+        }
+        return Ok(AuthState {
+            token,
+            cookie_header,
+            cookies,
+            premium: false,
+        });
+    }
+
+    // 2. Netscape cookies.txt
+    if trimmed.contains('\t') {
+        let mut cookies = Vec::new();
+        for line in trimmed.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let cols: Vec<&str> = line.split('\t').collect();
+            if cols.len() >= 7 {
+                cookies.push(StoredCookie {
+                    domain: cols[0].to_string(),
+                    path: cols[2].to_string(),
+                    secure: cols[3].eq_ignore_ascii_case("TRUE"),
+                    expires: cols[4].parse::<i64>().ok().filter(|&v| v > 0),
+                    name: cols[5].to_string(),
+                    value: cols[6].to_string(),
+                    http_only: false,
+                });
+            }
+        }
+        if !cookies.is_empty() {
+            let token = cookies
+                .iter()
+                .find(|c| c.name == "oauth_token" && is_usable(&c.value))
+                .map(|c| c.value.clone());
+            let cookie_header = build_cookie_header(&cookies);
+            return Ok(AuthState {
+                token,
+                cookie_header,
+                cookies,
+                premium: false,
+            });
+        }
+    }
+
+    // 3. Raw Cookie header (`a=b; oauth_token=...`) or bare oauth_token
+    if trimmed.contains('=') {
+        let header_body = trimmed
+            .strip_prefix("Cookie:")
+            .or_else(|| trimmed.strip_prefix("cookie:"))
+            .unwrap_or(trimmed)
+            .trim();
+        let mut cookies = Vec::new();
+        for part in header_body.split(';') {
+            let part = part.trim();
+            if let Some((name, value)) = part.split_once('=') {
+                let name = name.trim();
+                let value = value.trim();
+                if !name.is_empty() {
+                    cookies.push(StoredCookie {
+                        name: name.to_string(),
+                        value: value.to_string(),
+                        domain: ".soundcloud.com".to_string(),
+                        path: "/".to_string(),
+                        expires: None,
+                        http_only: false,
+                        secure: true,
+                    });
+                }
+            }
+        }
+        let token = cookies
+            .iter()
+            .find(|c| c.name == "oauth_token" && is_usable(&c.value))
+            .map(|c| c.value.clone());
+        let cookie_header = build_cookie_header(&cookies);
+        if token.is_none() && cookie_header.is_none() {
+            return Err("No valid cookies parsed".into());
+        }
+        return Ok(AuthState {
+            token,
+            cookie_header,
+            cookies,
+            premium: false,
+        });
+    }
+
+    // 4. Bare oauth_token string
+    if !is_usable(trimmed) {
+        return Err("Invalid oauth_token".into());
+    }
+    let cookie = StoredCookie {
+        name: "oauth_token".to_string(),
+        value: trimmed.to_string(),
+        domain: ".soundcloud.com".to_string(),
+        path: "/".to_string(),
+        expires: None,
+        http_only: false,
+        secure: true,
+    };
+    Ok(AuthState {
+        token: Some(trimmed.to_string()),
+        cookie_header: Some(format!("oauth_token={trimmed}")),
+        cookies: vec![cookie],
+        premium: false,
+    })
+}
+
+fn format_cookies_export(state: &AuthState, format: &str) -> Result<String, String> {
+    if state.cookies.is_empty() && state.cookie_header.is_none() && state.token.is_none() {
+        return Err("No SoundCloud cookies stored".into());
+    }
+    match format {
+        "json" => serde_json::to_string_pretty(&state.cookies).map_err(|e| e.to_string()),
+        "netscape" => {
+            let mut out = String::from("# Netscape HTTP Cookie File\n# Exported by SoundCloud Desktop\n\n");
+            let list: Vec<StoredCookie> = if state.cookies.is_empty() {
+                state
+                    .token
+                    .as_ref()
+                    .map(|t| {
+                        vec![StoredCookie {
+                            name: "oauth_token".into(),
+                            value: t.clone(),
+                            domain: ".soundcloud.com".into(),
+                            path: "/".into(),
+                            expires: None,
+                            http_only: false,
+                            secure: true,
+                        }]
+                    })
+                    .unwrap_or_default()
+            } else {
+                state.cookies.clone()
+            };
+            for c in list {
+                let include_sub = if c.domain.starts_with('.') { "TRUE" } else { "FALSE" };
+                let secure = if c.secure { "TRUE" } else { "FALSE" };
+                let expires = c.expires.unwrap_or(0);
+                out.push_str(&format!(
+                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                    c.domain, include_sub, c.path, secure, expires, c.name, c.value
+                ));
+            }
+            Ok(out)
+        }
+        _ => Ok(state
+            .cookie_header
+            .clone()
+            .or_else(|| state.token.as_ref().map(|t| format!("oauth_token={t}")))
+            .unwrap_or_default()),
+    }
+}
+
 #[tauri::command]
 pub async fn auth_status(state: State<'_, Arc<SessionStore>>) -> Result<AuthState, String> {
     Ok(state.state.read().await.clone())
@@ -126,19 +420,8 @@ pub async fn auth_set_session(
     app: AppHandle,
     state: State<'_, Arc<SessionStore>>,
 ) -> Result<(), String> {
-    // premium reset: a new identity doesn't inherit the flag, the
-    // /me/subscription recheck restores it within seconds.
-    let new = AuthState {
-        token: Some(token),
-        premium: false,
-    };
-    // Persist + emit under the write lock so file/event order matches memory.
-    let mut guard = state.state.write().await;
-    *guard = new.clone();
-    if let Err(e) = write_state(&state.path, &guard) {
-        log_native(&app, "ERROR", format!("[auth] persist failed: {e}"));
-    }
-    app.emit(EVENT, new).ok();
+    let new = parse_cookie_import(&token)?;
+    commit_auth_state(&app, &state, new).await;
     Ok(())
 }
 
@@ -162,38 +445,109 @@ pub async fn auth_set_premium(
 
 #[tauri::command]
 pub async fn auth_logout(
-    api_base: String,
+    _api_base: String,
     app: AppHandle,
     state: State<'_, Arc<SessionStore>>,
 ) -> Result<(), String> {
-    // Drop the session locally first — logout must always succeed locally,
-    // independent of the network revoke below. Persist + emit under the lock.
-    let old = {
+    sync_runtime_auth(None);
+    {
         let mut guard = state.state.write().await;
-        let old = std::mem::take(&mut *guard);
+        *guard = AuthState::default();
         if let Err(e) = write_state(&state.path, &AuthState::default()) {
             log_native(&app, "ERROR", format!("[auth] clear failed: {e}"));
         }
         app.emit(EVENT, AuthState::default()).ok();
-        old
-    };
-
-    if let Some(token) = old.token {
-        let http = state.http.clone();
-        let app = app.clone();
-        state.rt.spawn(async move {
-            let url = format!("{}/auth/logout", api_base.trim_end_matches('/'));
-            match http
-                .post(url)
-                .header("x-session-id", token)
-                .timeout(Duration::from_secs(10))
-                .send()
-                .await
-            {
-                Ok(r) => log_native(&app, "INFO", format!("[auth] server logout {}", r.status())),
-                Err(e) => log_native(&app, "WARN", format!("[auth] server logout failed: {e}")),
-            }
-        });
+    }
+    if let Some(win) = app.get_webview_window(LOGIN_WINDOW_LABEL) {
+        let _ = win.clear_all_browsing_data();
+        let _ = win.close();
     }
     Ok(())
+}
+
+/// Opens a regular SoundCloud login WebView window, watches for the `oauth_token`
+/// cookie, exports all `.soundcloud.com` cookies into `SessionStore`, and closes
+/// the window automatically once signed in.
+#[tauri::command]
+pub async fn sc_auth_login(
+    app: AppHandle,
+    state: State<'_, Arc<SessionStore>>,
+) -> Result<bool, String> {
+    if let Some(existing) = app.get_webview_window(LOGIN_WINDOW_LABEL) {
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok(false);
+    }
+
+    let url: tauri::Url = SC_SIGNIN_URL.parse().map_err(|e| format!("bad url: {e}"))?;
+    let win = WebviewWindowBuilder::new(&app, LOGIN_WINDOW_LABEL, WebviewUrl::External(url))
+        .title("Sign in to SoundCloud")
+        .inner_size(960.0, 740.0)
+        .center()
+        .build()
+        .map_err(|e| format!("failed to open login window: {e}"))?;
+
+    // Clear stale cookies from any prior session so user can sign in fresh.
+    let _ = win.clear_all_browsing_data();
+
+    let store = Arc::clone(&*state);
+    let app_handle = app.clone();
+    let mut completed = false;
+
+    // Poll until `oauth_token` cookie appears or user closes the login window.
+    for _ in 0..850 {
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        let Some(login_win) = app_handle.get_webview_window(LOGIN_WINDOW_LABEL) else {
+            break;
+        };
+        if let Some(auth_state) = extract_cookies_from_webview(&login_win) {
+            log_native(
+                &app_handle,
+                "INFO",
+                format!(
+                    "[auth] captured SoundCloud session ({} cookies)",
+                    auth_state.cookies.len()
+                ),
+            );
+            commit_auth_state(&app_handle, &store, auth_state).await;
+            let _ = login_win.close();
+            completed = true;
+            break;
+        }
+    }
+
+    Ok(completed)
+}
+
+#[tauri::command]
+pub async fn sc_auth_import_cookies(
+    input: String,
+    app: AppHandle,
+    state: State<'_, Arc<SessionStore>>,
+) -> Result<AuthState, String> {
+    let parsed = parse_cookie_import(&input)?;
+    commit_auth_state(&app, &state, parsed.clone()).await;
+    Ok(parsed)
+}
+
+#[tauri::command]
+pub async fn sc_auth_export_cookies(
+    format: Option<String>,
+    state: State<'_, Arc<SessionStore>>,
+) -> Result<String, String> {
+    let guard = state.state.read().await;
+    format_cookies_export(&guard, format.as_deref().unwrap_or("header"))
+}
+
+#[tauri::command]
+pub async fn sc_auth_save_cookies(
+    path: String,
+    format: Option<String>,
+    state: State<'_, Arc<SessionStore>>,
+) -> Result<(), String> {
+    let content = {
+        let guard = state.state.read().await;
+        format_cookies_export(&guard, format.as_deref().unwrap_or("netscape"))?
+    };
+    std::fs::write(&path, content).map_err(|e| format!("Failed to write cookies: {e}"))
 }

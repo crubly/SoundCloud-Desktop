@@ -6,6 +6,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/shallow';
 import { PLAYLIST_KEYFRAMES } from '../components/playlist/keyframes';
+import { LocalPlaylistPage } from '../components/playlist/LocalPlaylistPage';
 import { MoreCrates } from '../components/playlist/MoreCrates';
 import { PlaylistHero } from '../components/playlist/PlaylistHero';
 import { SequenceList } from '../components/playlist/SequenceList';
@@ -22,6 +23,7 @@ import { rawPlaylistCover } from '../lib/playlist-cover';
 import { armPlaylistContinuation } from '../lib/queue-continuation';
 import { useAuthStore } from '../stores/auth';
 import { type Track, usePlayerStore } from '../stores/player';
+import { isLocalPlaylist } from '../stores/playlists';
 import { useSettingsStore } from '../stores/settings';
 
 function HeroSkeleton() {
@@ -43,8 +45,16 @@ function HeroSkeleton() {
   );
 }
 
-export const PlaylistPage = React.memo(function PlaylistPage() {
+export function PlaylistPage() {
   const { urn } = useParams<{ urn: string }>();
+  return urn && isLocalPlaylist(urn) ? (
+    <LocalPlaylistPage key={urn} urn={urn} />
+  ) : (
+    <PublicPlaylistPage key={urn} urn={urn} />
+  );
+}
+
+const PublicPlaylistPage = React.memo(function PublicPlaylistPage({ urn }: { urn?: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const myUrn = useAuthStore((s) => s.user?.urn);

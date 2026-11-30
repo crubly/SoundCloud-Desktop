@@ -1,6 +1,6 @@
 import { lazy, type ReactNode, Suspense, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HostStatusBanner } from './components/host-status/HostStatusBanner';
@@ -39,9 +39,8 @@ const ArtistPage = lazy(() =>
 const AlbumPage = lazy(() =>
   import('./pages/AlbumPage').then((module) => ({ default: module.AlbumPage })),
 );
-const Discover = lazy(() =>
-  import('./pages/Discover').then((module) => ({ default: module.Discover })),
-);
+const New = lazy(() => import('./pages/New').then((module) => ({ default: module.New })));
+const Radio = lazy(() => import('./pages/Radio').then((module) => ({ default: module.Radio })));
 const NewsToast = lazy(() =>
   import('./components/NewsToast').then((module) => ({ default: module.NewsToast })),
 );
@@ -56,6 +55,14 @@ const STARTUP_PAGE_ROUTES: Record<StartupPage, string> = {
 function StartPageRedirect() {
   const startupPage = useSettingsStore((s) => s.startupPage);
   return <Navigate to={STARTUP_PAGE_ROUTES[startupPage] ?? '/home'} replace />;
+}
+
+function LegacyDiscoverRedirect() {
+  const [params] = useSearchParams();
+  const tab = params.get('tab');
+  return (
+    <Navigate to={tab === 'artists' || tab === 'albums' ? `/library/${tab}` : '/new'} replace />
+  );
 }
 
 export default function App() {
@@ -187,11 +194,20 @@ export default function App() {
                 </RouteLoader>
               }
             />
+            <Route path="discover" element={<LegacyDiscoverRedirect />} />
             <Route
-              path="discover"
+              path="new"
               element={
                 <RouteLoader>
-                  <Discover />
+                  <New />
+                </RouteLoader>
+              }
+            />
+            <Route
+              path="radio"
+              element={
+                <RouteLoader>
+                  <Radio />
                 </RouteLoader>
               }
             />

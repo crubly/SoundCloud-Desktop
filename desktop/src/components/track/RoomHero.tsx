@@ -3,7 +3,6 @@ import { Trans, useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { art } from '../../lib/formatters';
 import type { Comment } from '../../lib/hooks';
-import { usePerfMode } from '../../lib/perf';
 import {
   getArtistDisplay,
   getArtistLinkItems,
@@ -18,7 +17,6 @@ import { ArtistLinks } from './ArtistLinks';
 import { RoomFloor } from './RoomFloor';
 import { TrackActionRail } from './TrackActionRail';
 import { TrackCover } from './TrackCover';
-import type { TrackAura } from './useTrackAura';
 
 const KIND_TONE: Record<string, string> = {
   original: 'bg-emerald-500/15 text-emerald-300/90',
@@ -30,7 +28,6 @@ const KIND_TONE: Record<string, string> = {
 
 export const RoomHero = React.memo(function RoomHero({
   track,
-  aura,
   isThis,
   isThisPlaying,
   isOwner,
@@ -39,7 +36,6 @@ export const RoomHero = React.memo(function RoomHero({
   onSeek,
 }: {
   track: Track;
-  aura: TrackAura;
   isThis: boolean;
   isThisPlaying: boolean;
   isOwner: boolean;
@@ -49,7 +45,6 @@ export const RoomHero = React.memo(function RoomHero({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const perf = usePerfMode();
 
   const cover = art(track.artwork_url, 't500x500');
   const title = getDisplayTitle(track);
@@ -72,77 +67,27 @@ export const RoomHero = React.memo(function RoomHero({
       ? `/user/${encodeURIComponent(track.user.urn)}`
       : getArtistTarget(track);
   const year = track.release_year ?? track.enrichment?.album?.year;
-  const hb = perf.blur(90);
-
-  const titleStyle = aura.hasGenre
-    ? {
-        background: aura.aura.nameGradient,
-        WebkitBackgroundClip: 'text',
-        backgroundClip: 'text',
-        WebkitTextFillColor: 'transparent',
-        filter: 'drop-shadow(0 6px 22px rgba(0,0,0,0.5))',
-      }
-    : { color: 'rgba(255,255,255,0.96)', textShadow: '0 6px 22px rgba(0,0,0,0.5)' };
 
   return (
-    <section
-      className="relative rounded-[2rem] overflow-hidden glass-featured"
-      style={{ isolation: 'isolate' }}
-    >
-      {cover && hb > 0 && (
-        <div className="absolute inset-0 pointer-events-none" aria-hidden>
-          <img
-            src={cover}
-            alt=""
-            className="w-full h-full object-cover scale-[1.4] opacity-[0.20]"
-            style={{ filter: `blur(${hb}px) saturate(1.4)` }}
-          />
-          <div
-            className="absolute inset-0"
-            style={{
-              background: 'linear-gradient(180deg, rgba(10,10,12,0.40), rgba(10,10,12,0.66))',
-            }}
-          />
-        </div>
-      )}
+    <section className="@container rounded-xl border border-white/[0.07] bg-[#151517]">
+      <div className="p-5 sm:p-6 flex flex-col gap-5">
+        <div className="flex flex-col items-center gap-5 @min-[450px]:flex-row @min-[450px]:items-start @min-[450px]:gap-6">
+          <TrackCover coverUrl={cover ?? undefined} isPlaying={isThisPlaying} onToggle={onPlay} />
 
-      <div className="relative p-6 md:p-8 flex flex-col gap-7">
-        <div className="flex flex-col lg:flex-row items-center lg:items-start gap-6 lg:gap-8">
-          <TrackCover
-            title={title}
-            coverUrl={cover ?? undefined}
-            aura={aura.aura}
-            verified={ad.isEnriched && ad.verified}
-            isPlaying={isThisPlaying}
-            onToggle={onPlay}
-          />
-
-          <div className="flex-1 min-w-0 w-full text-center lg:text-left">
-            <div className="flex items-center gap-2 flex-wrap justify-center lg:justify-start mb-3.5">
+          <div className="flex-1 min-w-0 w-full text-center @min-[450px]:text-left">
+            <div className="flex items-center gap-2 flex-wrap justify-center @min-[450px]:justify-start mb-2.5">
               <TrackStatusBadges meta={track._scd_meta} />
               {track.genre && (
-                <span
-                  className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-white/[0.06] text-white/55 border border-white/[0.06] uppercase tracking-[0.14em]"
-                  style={{ color: aura.hasGenre ? aura.accent : undefined }}
-                >
-                  {track.genre}
-                </span>
+                <span className="text-xs font-medium text-white/65">{track.genre}</span>
               )}
-              {year && (
-                <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-white/[0.05] text-white/40 border border-white/[0.06] tabular-nums">
-                  {year}
-                </span>
-              )}
+              {year && <span className="text-xs text-white/50 tabular-nums">{year}</span>}
             </div>
 
-            <h1
-              className="text-4xl md:text-6xl xl:text-7xl font-black leading-[0.95] tracking-tighter break-words"
-              style={titleStyle}
-            >
+            <h1 className="text-[clamp(24px,4cqw,42px)] font-semibold leading-tight tracking-tight text-white/95 break-words">
               {title}
             </h1>
 
-            <div className="mt-4">
+            <div className="mt-3">
               <div className="inline-flex items-center gap-2.5 group/artist">
                 {heroAvatarSrc && (
                   <img
@@ -193,7 +138,7 @@ export const RoomHero = React.memo(function RoomHero({
               </div>
 
               {(featLinks.length > 0 || participants || ad.uploader) && (
-                <div className="mt-1.5 text-[12px] text-white/40 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 justify-center lg:justify-start">
+                <div className="mt-1.5 text-[12px] text-white/40 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 justify-center @min-[450px]:justify-start">
                   {featLinks.length > 0 && (
                     <span>
                       {t('track.feat')}{' '}
@@ -233,7 +178,7 @@ export const RoomHero = React.memo(function RoomHero({
               )}
             </div>
 
-            <div className="mt-6 flex justify-center lg:justify-start">
+            <div className="mt-4 flex justify-center @min-[450px]:justify-start">
               <TrackActionRail
                 track={track}
                 isPlaying={isThisPlaying}
@@ -244,14 +189,8 @@ export const RoomHero = React.memo(function RoomHero({
           </div>
         </div>
 
-        <div className="pt-6 border-t border-white/[0.07]">
-          <RoomFloor
-            track={track}
-            isCurrent={isThis}
-            comments={comments}
-            aura={aura}
-            onSeek={onSeek}
-          />
+        <div className="pt-4 border-t border-white/[0.07]">
+          <RoomFloor track={track} isCurrent={isThis} comments={comments} onSeek={onSeek} />
         </div>
       </div>
     </section>

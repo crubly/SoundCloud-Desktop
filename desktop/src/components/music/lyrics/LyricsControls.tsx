@@ -23,7 +23,11 @@ import { useLyricsStore } from '../../../stores/lyrics';
 import { type Track, usePlayerStore } from '../../../stores/player';
 import { AddToPlaylistDialog } from '../AddToPlaylistDialog';
 
+const controlButton =
+  'grid size-8 shrink-0 place-items-center rounded-md text-white/65 hover:text-white hover:bg-white/[0.08] aria-pressed:bg-white/10 aria-pressed:text-white transition-colors active:scale-95 cursor-pointer';
+
 const FullscreenLikeButton = React.memo(({ track }: { track: Track }) => {
+  const { t } = useTranslation();
   const liked = useLiked(track.urn);
   const qc = useQueryClient();
 
@@ -35,11 +39,11 @@ const FullscreenLikeButton = React.memo(({ track }: { track: Track }) => {
     <button
       type="button"
       onClick={toggle}
-      className={`w-11 h-11 rounded-full flex items-center justify-center transition-all duration-200 cursor-pointer hover:bg-white/[0.06] outline-none ${
-        liked ? 'text-accent' : 'text-white/30 hover:text-white/60'
-      }`}
+      aria-label={t('track.likes')}
+      aria-pressed={liked}
+      className={controlButton}
     >
-      <Heart size={20} fill={liked ? 'currentColor' : 'none'} />
+      <Heart size={17} fill={liked ? 'currentColor' : 'none'} />
     </button>
   );
 });
@@ -63,11 +67,10 @@ const FullscreenDislikeButton = React.memo(({ track }: { track: Track }) => {
       type="button"
       onClick={toggle}
       title={disliked ? t('track.removeDislike') : t('track.dislike')}
-      className={`w-11 h-11 rounded-full flex items-center justify-center transition-all duration-200 cursor-pointer hover:bg-white/[0.06] outline-none ${
-        disliked ? 'text-rose-400' : 'text-white/30 hover:text-white/60'
-      }`}
+      aria-pressed={disliked}
+      className={controlButton}
     >
-      <ThumbsDown size={18} fill={disliked ? 'currentColor' : 'none'} />
+      <ThumbsDown size={17} fill={disliked ? 'currentColor' : 'none'} />
     </button>
   );
 });
@@ -84,14 +87,15 @@ const FullscreenOpenTrackButton = React.memo(({ track }: { track: Track }) => {
         navigate(`/track/${encodeURIComponent(track.urn)}`);
       }}
       title={t('track.openTrackPage')}
-      className="w-10 h-10 rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer hover:bg-white/[0.06] text-white/30 hover:text-white/60 outline-none"
+      className={controlButton}
     >
-      <ExternalLink size={18} />
+      <ExternalLink size={17} />
     </button>
   );
 });
 
 export const Controls = React.memo(({ track }: { track: Track }) => {
+  const { t } = useTranslation();
   const { isPlaying, next, repeat, shuffle, togglePlay, toggleRepeat, toggleShuffle } =
     usePlayerStore(
       useShallow((s) => ({
@@ -106,53 +110,62 @@ export const Controls = React.memo(({ track }: { track: Track }) => {
     );
   const liked = useLiked(track.urn);
 
-  const ctrl =
-    'w-10 h-10 rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer hover:bg-white/[0.06] outline-none';
-  const small =
-    'w-9 h-9 rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer hover:bg-white/[0.06] outline-none';
-
   return (
-    <div className="flex items-center justify-center gap-2">
-      <AddToPlaylistDialog trackUrns={[track.urn]}>
-        <button type="button" className={`${small} text-white/30 hover:text-white/60`}>
-          <ListPlus size={20} />
+    <div className="flex w-full flex-col items-center gap-1">
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-1">
+        <button
+          type="button"
+          aria-label={t('player.shuffle')}
+          aria-pressed={shuffle}
+          onClick={toggleShuffle}
+          className={controlButton}
+        >
+          {shuffleIcon16}
         </button>
-      </AddToPlaylistDialog>
-      <FullscreenLikeButton track={track} />
-      <button
-        type="button"
-        onClick={toggleShuffle}
-        className={`${small} ${shuffle ? 'text-accent' : 'text-white/35 hover:text-white/60'}`}
-      >
-        {shuffleIcon16}
-      </button>
-      <button
-        type="button"
-        onClick={handlePrev}
-        className={`${ctrl} text-white/60 hover:text-white`}
-      >
-        <SkipBack size={20} fill="currentColor" />
-      </button>
-      <button
-        type="button"
-        onClick={togglePlay}
-        className="w-14 h-14 rounded-full bg-white flex items-center justify-center hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer shadow-lg outline-none"
-      >
-        {isPlaying ? pauseBlack18 : playBlack18}
-      </button>
-      <button type="button" onClick={next} className={`${ctrl} text-white/60 hover:text-white`}>
-        <SkipForward size={20} fill="currentColor" />
-      </button>
-      <button
-        type="button"
-        onClick={toggleRepeat}
-        className={`${small} ${repeat !== 'off' ? 'text-accent' : 'text-white/35 hover:text-white/60'}`}
-      >
-        {repeat === 'one' ? repeat1Icon16 : repeatIcon16}
-      </button>
-      {/* Дизлайк не показываем для треков из избранного. */}
-      {!liked && <FullscreenDislikeButton track={track} />}
-      <FullscreenOpenTrackButton track={track} />
+        <button
+          type="button"
+          aria-label={t('player.previous')}
+          onClick={handlePrev}
+          className={controlButton}
+        >
+          <SkipBack size={18} fill="currentColor" />
+        </button>
+        <button
+          type="button"
+          aria-label={isPlaying ? t('track.pause') : t('track.play')}
+          onClick={togglePlay}
+          className="grid size-11 place-items-center rounded-full bg-[#f3f3f3] transition-colors hover:bg-white active:scale-95 cursor-pointer"
+        >
+          {isPlaying ? pauseBlack18 : playBlack18}
+        </button>
+        <button
+          type="button"
+          aria-label={t('player.next')}
+          onClick={next}
+          className={controlButton}
+        >
+          <SkipForward size={18} fill="currentColor" />
+        </button>
+        <button
+          type="button"
+          aria-label={t('player.repeat')}
+          aria-pressed={repeat !== 'off'}
+          onClick={toggleRepeat}
+          className={controlButton}
+        >
+          {repeat === 'one' ? repeat1Icon16 : repeatIcon16}
+        </button>
+      </div>
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-1">
+        <AddToPlaylistDialog tracks={[track]}>
+          <button type="button" aria-label={t('playlist.addToPlaylist')} className={controlButton}>
+            <ListPlus size={17} />
+          </button>
+        </AddToPlaylistDialog>
+        <FullscreenLikeButton track={track} />
+        {!liked && <FullscreenDislikeButton track={track} />}
+        <FullscreenOpenTrackButton track={track} />
+      </div>
     </div>
   );
 });

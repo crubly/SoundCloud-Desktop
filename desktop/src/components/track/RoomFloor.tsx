@@ -5,22 +5,17 @@ import { durLong } from '../../lib/formatters';
 import type { Comment } from '../../lib/hooks';
 import type { Track } from '../../stores/player';
 import { LiveWaveform } from '../music/soundwave/waveform';
-import type { TrackAura } from './useTrackAura';
 import { WaveVoices } from './WaveVoices';
 
-/** The floor of the room: the live waveform, recolored to the track's own hue
- *  (scoped --color-accent), with voices plotted on it and a time ruler. */
 export const RoomFloor = React.memo(function RoomFloor({
   track,
   isCurrent,
   comments,
-  aura,
   onSeek,
 }: {
   track: Track;
   isCurrent: boolean;
   comments: Comment[];
-  aura: TrackAura;
   onSeek: (seconds: number) => void;
 }) {
   const { t } = useTranslation();
@@ -48,8 +43,8 @@ export const RoomFloor = React.memo(function RoomFloor({
       className="relative"
       style={
         {
-          '--color-accent': aura.accent,
-          '--color-accent-glow': aura.accentGlow,
+          '--color-accent': '#e7e7e7',
+          '--color-accent-glow': 'transparent',
         } as React.CSSProperties
       }
     >
@@ -73,13 +68,9 @@ export const RoomFloor = React.memo(function RoomFloor({
           onSeek={onSeek}
         />
       </div>
-      <div className="flex items-center justify-between mt-2.5 px-0.5 text-[11px] tabular-nums text-white/35">
+      <div className="flex items-center justify-between mt-2.5 px-0.5 text-[11px] tabular-nums text-white/60">
         <span ref={elapsedRef}>0:00</span>
-        {previewTail > 0 && (
-          <span className="text-white/25 uppercase tracking-[0.18em] text-[9px]">
-            {t('track.previewOnly')}
-          </span>
-        )}
+        {previewTail > 0 && <span className="text-white/60">{t('track.previewOnly')}</span>}
         <span>{durLong(track.duration)}</span>
       </div>
     </div>

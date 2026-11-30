@@ -3,13 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { preloadTrack } from '../../lib/audio';
 import { art, dur } from '../../lib/formatters';
-import {
-  ListPlus,
-  MoreHorizontal,
-  Music,
-  pauseWhite14,
-  playWhite14,
-} from '../../lib/icons';
+import { ListPlus, MoreHorizontal, Music, pauseWhite14, playWhite14 } from '../../lib/icons';
 import { useArtistLinkItems, useDisplayTitle } from '../../lib/track-display';
 import { useTrackPlay } from '../../lib/useTrackPlay';
 import type { Track } from '../../stores/player';
@@ -43,14 +37,14 @@ export const LibraryTrackRow = React.memo(
     };
 
     const cover = art(track.artwork_url, 't200x200');
-    const albumLabel = track.genre ? `${displayTitle} - ${track.genre}` : `${displayTitle} - Single`;
+    const albumLabel = track.enrichment?.album?.title;
 
     return (
       <div
         data-active={isThis ? 'true' : undefined}
         onDoubleClick={togglePlay}
         onMouseEnter={() => preloadTrack(track.urn)}
-        className="group liquid-table-row grid grid-cols-[24px_minmax(180px,2fr)_minmax(120px,1.3fr)_minmax(120px,1.2fr)_88px] items-center gap-3 px-2 py-2 select-none"
+        className="group liquid-table-row grid library-track-columns items-center gap-3 px-2 py-2 select-none"
       >
         {/* 1. Left Star ★ gutter (Reference Image 3) */}
         <div className="flex items-center justify-center">
@@ -94,7 +88,7 @@ export const LibraryTrackRow = React.memo(
         </div>
 
         {/* 3. Artist column */}
-        <div className="min-w-0 pl-3 text-[13px] text-white/60 truncate">
+        <div className="library-artist-column min-w-0 pl-3 text-[13px] text-white/60 truncate">
           <ArtistNameLinks
             items={artistLinks}
             linkClassName="hover:text-white hover:underline transition-colors"
@@ -102,7 +96,9 @@ export const LibraryTrackRow = React.memo(
         </div>
 
         {/* 4. Album / Single column */}
-        <div className="min-w-0 pl-3 text-[13px] text-white/55 truncate">{albumLabel}</div>
+        <div className="library-album-column min-w-0 pl-3 text-[13px] text-white/55 truncate">
+          {albumLabel ?? '—'}
+        </div>
 
         {/* 5. Time + ••• Actions column */}
         <div className="flex items-center justify-end gap-1.5 pl-3">
@@ -119,7 +115,7 @@ export const LibraryTrackRow = React.memo(
             {dur(track.duration)}
           </span>
 
-          <AddToPlaylistDialog trackUrns={[track.urn]}>
+          <AddToPlaylistDialog tracks={[track]}>
             <button
               type="button"
               className="w-6 h-6 rounded-md flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.08] transition-all cursor-pointer shrink-0"
@@ -140,5 +136,7 @@ export const LibraryTrackRow = React.memo(
     prev.index === next.index &&
     prev.track.title === next.track.title &&
     prev.track.enrichment === next.track.enrichment &&
-    sameScdMeta(prev.track._scd_meta, next.track._scd_meta),
+    sameScdMeta(prev.track._scd_meta, next.track._scd_meta) &&
+    prev.queue === next.queue &&
+    prev.onPlay === next.onPlay,
 );

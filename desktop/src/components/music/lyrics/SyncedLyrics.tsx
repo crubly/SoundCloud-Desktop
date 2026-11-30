@@ -1,11 +1,11 @@
-import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getCurrentTime, seek } from '../../../lib/audio';
-import { Search } from '../../../lib/icons';
+import { trackedInvoke as invoke } from '../../../lib/diagnostics';
+import { Music, Search } from '../../../lib/icons';
 import type { LyricLine, LyricsSource } from '../../../lib/lyrics';
-import { buildDisplayLines, PAUSE_MARKER } from '../../../lib/lyrics-timeline';
+import { buildDisplayLines } from '../../../lib/lyrics-timeline';
 import { usePerfMode } from '../../../lib/perf';
 import { usePlayerStore } from '../../../stores/player';
 import { useSettingsStore } from '../../../stores/settings';
@@ -75,6 +75,7 @@ export const SyncedLyrics = React.memo(({ lines }: { lines: LyricLine[] }) => {
     const container = containerRef.current;
     if (!container) return;
 
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     lineElsRef.current = Array.from(container.querySelectorAll<HTMLElement>('.lyric-line'));
     lineCharElsRef.current = lineElsRef.current.map((el) =>
       Array.from(el.querySelectorAll<HTMLElement>('[data-char-index]')),
@@ -116,11 +117,9 @@ export const SyncedLyrics = React.memo(({ lines }: { lines: LyricLine[] }) => {
       const el = lineElsRef.current[i];
       if (!el) return;
       const value = clamp01(p);
-      el.style.setProperty('--lyric-progress', `${(value * 100).toFixed(2)}%`);
-      el.style.setProperty('--lyric-progress-value', value.toFixed(4));
 
       const chars = lineCharElsRef.current[i];
-      if (chars && chars.length > 0) {
+      if (!reducedMotion.matches && chars && chars.length > 0) {
         const total = chars.length;
         const head = value * total;
         for (let c = 0; c < total; c++) {
@@ -142,18 +141,13 @@ export const SyncedLyrics = React.memo(({ lines }: { lines: LyricLine[] }) => {
       const el = lineElsRef.current[i];
       if (!el || el.dataset.state === state) return;
       el.dataset.state = state;
-
-      const line = linesRef.current[i];
-      const bar = pauseBarsRef.current[i];
+      if (state === 'active') el.setAttribute('aria-current', 'true');
+      else el.removeAttribute('aria-current');
 
       if (state === 'past' || state === 'past-near') {
         writeLineProgress(i, 1);
-        if (bar && line.pause) bar.dataset.state = 'past';
       } else if (state === 'next' || state === 'next-near') {
         writeLineProgress(i, 0);
-        if (bar && line.pause) bar.dataset.state = '';
-      } else if (state === 'active') {
-        if (bar && line.pause) bar.dataset.state = 'active';
       }
     };
 
@@ -190,7 +184,10 @@ export const SyncedLyrics = React.memo(({ lines }: { lines: LyricLine[] }) => {
         const top = el.offsetTop - container.clientHeight / 2 + el.clientHeight / 2;
         const now = performance.now();
         const behavior =
-          now - lastScrollTsRef.current < 220 || prev === -1 || Math.abs(idx - prev) > 2
+          reducedMotion.matches ||
+          now - lastScrollTsRef.current < 220 ||
+          prev === -1 ||
+          Math.abs(idx - prev) > 2
             ? 'auto'
             : 'smooth';
         container.scrollTo({ top, behavior });
@@ -275,52 +272,31 @@ export const SyncedLyrics = React.memo(({ lines }: { lines: LyricLine[] }) => {
   return (
     <div
       ref={containerRef}
-      className="flex-1 overflow-y-auto scrollbar-hide px-12 py-16 relative"
+      className="relative flex-1 overflow-y-auto overscroll-contain scrollbar-hide px-[clamp(12px,5cqi,44px)] pt-[clamp(20px,9vh,64px)]"
       style={{
-        maskImage: 'linear-gradient(transparent 0%, black 10%, black 90%, transparent 100%)',
+        maskImage: 'linear-gradient(transparent, black 14px, black calc(100% - 18px), transparent)',
       }}
     >
-      <div className="flex flex-col gap-2">
+      <div className="mx-auto flex max-w-[680px] flex-col gap-1.5">
         {displayLines.map((line, i) => {
           if (line.pause) {
             return (
-              <div
-                key={`p-${line.time}-${i}`}
-                className="lyric-line lyric-pause"
-                style={{ ['--pause-duration' as string]: `${line.duration ?? 2}s` }}
-              >
-                <span className="note-gradient-text">{PAUSE_MARKER}</span>
+              <div key={`p-${line.time}-${i}`} className="lyric-line lyric-pause">
+                <Music size={16} aria-hidden="true" />
                 <div className="lyric-pause-track">
                   <div className="lyric-pause-bar" />
                 </div>
               </div>
             );
           }
-          if (!perChar) {
-            // Light: per-line highlight only — no per-char spans (hundreds of
-            // text-shadow nodes). The active line lights up via its [data-state]
-            // line styling (index.css), not the per-char sweep.
-            return (
-              <div
-                key={`${line.time}-${i}`}
-                className="lyric-line"
-                onClick={() => {
-                  manualScrollRef.current = false;
-                  seek(line.time);
-                }}
-              >
-                <span className="lyric-fill">{line.text}</span>
-              </div>
-            );
-          }
-          const cells = splitChars(line.text);
-          const groups = splitWordsForChars(cells);
+          const groups = perChar ? splitWordsForChars(splitChars(line.text)) : null;
           // animatedIndex must be stable across whole line (chars-only count) so
           // CSS sweep aligns with visible glyphs only, ignoring whitespace.
           let animatedIndex = 0;
           return (
-            <div
+            <button
               key={`${line.time}-${i}`}
+              type="button"
               className="lyric-line"
               onClick={() => {
                 manualScrollRef.current = false;
@@ -328,27 +304,29 @@ export const SyncedLyrics = React.memo(({ lines }: { lines: LyricLine[] }) => {
               }}
             >
               <span className="lyric-fill">
-                {groups.map((group, gi) => {
-                  if (group.length === 0) return null;
-                  const isWhitespace = !group[0].animated;
-                  if (isWhitespace) {
-                    return <span key={gi}>{group.map((c) => c.ch).join('')}</span>;
-                  }
-                  return (
-                    <span key={gi} className="lyric-word">
-                      {group.map((c, ci) => {
-                        const idx = animatedIndex++;
-                        return (
-                          <span key={ci} className="lyric-char" data-char-index={idx}>
-                            {c.ch}
-                          </span>
-                        );
-                      })}
-                    </span>
-                  );
-                })}
+                {groups
+                  ? groups.map((group, gi) => {
+                      if (group.length === 0) return null;
+                      const isWhitespace = !group[0].animated;
+                      if (isWhitespace) {
+                        return <span key={gi}>{group.map((c) => c.ch).join('')}</span>;
+                      }
+                      return (
+                        <span key={gi} className="lyric-word">
+                          {group.map((c, ci) => {
+                            const idx = animatedIndex++;
+                            return (
+                              <span key={ci} className="lyric-char" data-char-index={idx}>
+                                {c.ch}
+                              </span>
+                            );
+                          })}
+                        </span>
+                      );
+                    })
+                  : line.text}
               </span>
-            </div>
+            </button>
           );
         })}
       </div>
@@ -358,11 +336,8 @@ export const SyncedLyrics = React.memo(({ lines }: { lines: LyricLine[] }) => {
 });
 
 export const PlainLyrics = React.memo(({ text }: { text: string }) => (
-  <div
-    className="flex-1 overflow-y-auto scrollbar-hide px-12 py-16"
-    style={{ maskImage: 'linear-gradient(transparent 0%, black 10%, black 90%, transparent 100%)' }}
-  >
-    <div className="text-[22px] text-white/70 font-semibold whitespace-pre-wrap leading-loose tracking-tight">
+  <div className="flex-1 overflow-y-auto overscroll-contain scrollbar-hide px-[clamp(16px,6cqi,48px)] py-8">
+    <div className="selectable mx-auto max-w-[680px] whitespace-pre-wrap break-words text-[clamp(16px,5.5cqi,23px)] leading-relaxed text-white/85">
       {text}
     </div>
   </div>
@@ -378,19 +353,14 @@ export const LyricsSourceBadge = React.memo(
           ? t('track.cachedLyrics')
           : SOURCE_LABELS[source];
     return (
-      <div className="flex items-center justify-between px-12 pt-3 pb-0">
-        {label ? (
-          <span className="text-[10px] font-semibold text-white/20 bg-white/[0.04] px-2 py-0.5 rounded-full border border-white/[0.06]">
-            {label}
-          </span>
-        ) : (
-          <span />
-        )}
+      <div className="flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-4">
+        {label ? <span className="text-xs text-white/60">{label}</span> : <span />}
         <button
           type="button"
           onClick={onSearch}
-          className="w-8 h-8 flex items-center justify-center rounded-full text-white/30 hover:text-white/70 hover:bg-white/10 transition-colors cursor-pointer"
+          className="ml-auto grid size-8 place-items-center rounded-md text-white/65 hover:text-white hover:bg-white/10 transition-colors active:scale-95 cursor-pointer"
           aria-label={t('track.manualSearch')}
+          title={t('track.manualSearch')}
         >
           <Search size={14} />
         </button>

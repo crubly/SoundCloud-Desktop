@@ -5,7 +5,6 @@ import { art, fc } from '../../lib/formatters';
 import { Loader2 } from '../../lib/icons';
 import type { Track } from '../../stores/player';
 import { RelatedRow } from './RelatedRow';
-import type { TrackAura } from './useTrackAura';
 
 interface FavUser {
   urn: string;
@@ -13,24 +12,17 @@ interface FavUser {
   avatar_url: string;
 }
 
-const PANEL = {
-  background: 'rgba(255,255,255,0.035)',
-  border: '0.5px solid rgba(255,255,255,0.07)',
-} as const;
-
 /** The sleeve: who made it, who else was in the room, and where to go next. */
 export const RoomSleeve = React.memo(function RoomSleeve({
   track,
   favoriters,
   related,
   relatedLoading,
-  aura,
 }: {
   track: Track;
   favoriters: FavUser[];
   related: Track[];
   relatedLoading: boolean;
-  aura: TrackAura;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -45,19 +37,15 @@ export const RoomSleeve = React.memo(function RoomSleeve({
       <button
         type="button"
         onClick={() => navigate(`/user/${encodeURIComponent(u.urn)}`)}
-        className="group/ac w-full rounded-[1.5rem] p-6 flex flex-col items-center text-center gap-3.5 transition-all duration-300 ease-[var(--ease-apple)] hover:-translate-y-0.5 cursor-pointer"
-        style={PANEL}
+        className="flex w-full items-center gap-3 rounded-xl border border-white/[0.07] bg-[#151517] p-4 text-left transition-colors hover:bg-[#1c1c1f] active:scale-[0.99] cursor-pointer"
       >
         <img
           src={art(u.avatar_url, 't200x200') ?? ''}
           alt=""
-          className="w-20 h-20 rounded-full object-cover ring-1 ring-white/[0.12] transition-transform duration-500 group-hover/ac:scale-105"
-          style={{ boxShadow: `0 14px 36px ${aura.accentGlow}` }}
+          className="size-11 shrink-0 rounded-full object-cover ring-1 ring-white/10"
         />
         <div>
-          <p className="text-[15px] font-bold text-white/90 group-hover/ac:text-white transition-colors">
-            {u.username}
-          </p>
+          <p className="text-[15px] font-bold text-white/90 ">{u.username}</p>
           {(u.followers_count != null || u.track_count != null) && (
             <p className="text-[11px] text-white/35 tabular-nums mt-1">
               {u.followers_count != null && `${fc(u.followers_count)} ${t('user.followers')}`}
@@ -69,10 +57,8 @@ export const RoomSleeve = React.memo(function RoomSleeve({
       </button>
 
       {shown.length > 0 && (
-        <div className="rounded-[1.5rem] p-5" style={PANEL}>
-          <h3 className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/40 mb-3.5">
-            {t('track.whoVibes')}
-          </h3>
+        <div className="rounded-xl border border-white/[0.07] bg-[#151517] p-4">
+          <h3 className="text-sm font-semibold text-white/85 mb-3.5">{t('track.whoVibes')}</h3>
           <div className="flex items-center">
             <div className="flex -space-x-3">
               {shown.map((fu) => (
@@ -93,10 +79,7 @@ export const RoomSleeve = React.memo(function RoomSleeve({
               ))}
             </div>
             {extra > 0 && (
-              <span
-                className="ml-3.5 text-[12px] font-semibold tabular-nums"
-                style={{ color: aura.accent }}
-              >
+              <span className="ml-3.5 text-xs font-semibold tabular-nums text-white/65">
                 +{fc(extra)}
               </span>
             )}
@@ -105,9 +88,7 @@ export const RoomSleeve = React.memo(function RoomSleeve({
       )}
 
       <div>
-        <h3 className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/40 mb-3 px-1">
-          {t('track.related')}
-        </h3>
+        <h3 className="text-sm font-semibold text-white/85 mb-3 px-1">{t('track.related')}</h3>
         {relatedLoading ? (
           <div className="flex justify-center py-6">
             <Loader2 size={16} className="text-white/15 animate-spin" />

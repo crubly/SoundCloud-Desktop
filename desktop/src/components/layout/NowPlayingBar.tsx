@@ -37,7 +37,6 @@ import {
   volumeXIcon16,
 } from '../../lib/icons';
 import { isUrnLiked, optimisticToggleLike, useLiked } from '../../lib/likes';
-import { usePerfMode } from '../../lib/perf';
 import { isYouTubeUrn } from '../../lib/youtube';
 import { useArtistDisplay, useArtistLinkItems, useDisplayTitle } from '../../lib/track-display';
 import { useLyricsStore } from '../../stores/lyrics';
@@ -917,7 +916,7 @@ const PillTrack = React.memo(
 
     if (!currentTrack) {
       return (
-        <div className="flex-1 flex items-center justify-center min-w-[140px] py-1">
+        <div className="npb-idle flex flex-1 items-center justify-center min-w-0 py-1">
           <Cloud size={22} className="text-white/30" fill="currentColor" strokeWidth={0} />
         </div>
       );
@@ -956,7 +955,7 @@ const PillTrackBody = React.memo(function PillTrackBody({
   const hasArtistLink = artistLinks.some((it) => it.target);
 
   return (
-    <div className="flex-1 flex items-center gap-3 min-w-0 px-2">
+    <div className="npb-track flex-1 flex items-center gap-3 min-w-0 px-2">
       <div className="npb-art" onClick={() => openLyricsPanel({ rightPanelOpen: false })}>
         {artworkSmall ? <img src={artworkSmall} alt="" /> : <div className="npb-artfb" />}
         {/* spinning vinyl ring + live "playing" equaliser — animated only while playing */}
@@ -1050,28 +1049,6 @@ function useDocHidden(): boolean {
   return hidden;
 }
 
-/* ── Background glow ─────────────────────────────────────────── */
-
-const BackgroundGlow = React.memo(() => {
-  const perf = usePerfMode();
-  const artworkUrl = usePlayerStore((s) => s.currentTrack?.artwork_url);
-  const artwork = art(artworkUrl, 't200x200');
-
-  if (!perf.bloom || !artwork) return null;
-  return (
-    <div
-      className="absolute inset-0 opacity-[0.05] blur-3xl pointer-events-none"
-      style={{
-        backgroundImage: `url(${artwork})`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
-        contain: 'strict',
-        transform: 'translateZ(0)',
-      }}
-    />
-  );
-});
-
 /* ── NowPlayingBar ───────────────────────────────────────────── */
 
 export const NowPlayingBar = React.memo(
@@ -1085,9 +1062,6 @@ export const NowPlayingBar = React.memo(
 
     return (
       <div className="npb">
-        <BackgroundGlow />
-        <div className="npb-underglow" />
-
         <div
           className={`npb-dock${loadProgress != null ? ' is-loading' : ''}`}
           data-playing={playingNow ? 'true' : 'false'}

@@ -8,7 +8,7 @@ import {
   Check,
   LinkIcon,
   pauseCurrent16,
-  Pin,
+  ListPlus,
   playCurrent16,
   Shuffle,
   Star,
@@ -106,7 +106,7 @@ const CopyIconAction = React.memo(function CopyIconAction({ url }: { url?: strin
 });
 
 /** Apple Music Tahoe Playlist Action Row (Reference Image 3):
- *  Circular Shuffle button, Pill ▶ Play button, Circular Pin button + Like/Copy/Delete. */
+ *  Transport, sidebar shortcut, and playlist actions. */
 export const PlaylistActions = React.memo(function PlaylistActions({
   playlist,
   isOwner,
@@ -150,17 +150,17 @@ export const PlaylistActions = React.memo(function PlaylistActions({
         <span>{isPlaying ? t('track.pause') : t('track.play')}</span>
       </button>
 
-      {/* 3. Circular Pin Button */}
       <button
         type="button"
         onClick={onTogglePin}
+        aria-pressed={isPinned}
         title={isPinned ? t('sidebar.unpinPlaylist') : t('sidebar.pinPlaylist')}
         aria-label={isPinned ? t('sidebar.unpinPlaylist') : t('sidebar.pinPlaylist')}
         className={`liquid-action-btn w-10 h-10 rounded-full ${
           isPinned ? 'ring-1 ring-accent/40' : ''
         }`}
       >
-        <Pin size={16} strokeWidth={2.2} fill={isPinned ? 'currentColor' : 'none'} />
+        {isPinned ? <Check size={16} /> : <ListPlus size={16} />}
       </button>
 
       <PlaylistLikeBtn playlistUrn={playlist.urn} count={playlist.likes_count} />
