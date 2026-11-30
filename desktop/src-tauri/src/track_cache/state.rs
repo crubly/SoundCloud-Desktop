@@ -576,14 +576,14 @@ pub fn init(audio_dir: PathBuf, liked_dir: PathBuf, incoming_dir: PathBuf) -> Tr
         sweep_temp_files(dir);
     }
 
-    let client = sc_fingerprint::builder(None)
+    let client = wreq::Client::builder()
         .redirect(wreq::redirect::Policy::limited(10))
         .tcp_nodelay(true)
         .pool_max_idle_per_host(16)
         .connect_timeout(Duration::from_millis(DOWNLOAD_CONNECT_TIMEOUT_MS))
         .read_timeout(Duration::from_secs(DOWNLOAD_READ_TIMEOUT_SECS))
         .build()
-        .expect("failed to build reqwest client");
+        .expect("failed to build download client");
 
     let storage_client = wreq::Client::builder()
         .redirect(wreq::redirect::Policy::limited(10))
@@ -594,7 +594,7 @@ pub fn init(audio_dir: PathBuf, liked_dir: PathBuf, incoming_dir: PathBuf) -> Tr
         .build()
         .expect("failed to build storage client");
 
-    let direct_client = sc_fingerprint::builder(None)
+    let direct_client = wreq::Client::builder()
         .redirect(wreq::redirect::Policy::limited(10))
         .tcp_nodelay(true)
         .pool_max_idle_per_host(16)
@@ -603,7 +603,7 @@ pub fn init(audio_dir: PathBuf, liked_dir: PathBuf, incoming_dir: PathBuf) -> Tr
         .build()
         .expect("failed to build direct client");
 
-    let anon_client = sc_fingerprint::builder(None)
+    let anon_client = wreq::Client::builder()
         .redirect(wreq::redirect::Policy::limited(10))
         .tcp_nodelay(true)
         .pool_max_idle_per_host(16)

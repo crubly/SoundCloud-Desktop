@@ -80,8 +80,8 @@ pub fn run() {
 
             network::edge::init(data_dir.clone());
 
-            let http_client = sc_fingerprint::client(None)
-                .map(|c| (*c).clone())
+            let http_client = wreq::Client::builder()
+                .build()
                 .expect("failed to build HTTP client");
             let auth_http_client = http_client.clone();
             let rt = tokio::runtime::Runtime::new().expect("failed to create tokio runtime");
