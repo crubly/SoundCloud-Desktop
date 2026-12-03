@@ -3,16 +3,10 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { tauriStorage } from '../lib/tauri-storage';
 
 /**
- * `db` — поиск в локальной базе SCD (быстрее, ограничен зеркалом).
- * `sc` — fan-out в SoundCloud API (медленнее, видит всё).
+ * `sc` — поиск в SoundCloud API.
  * `yt` — YouTube через yt-dlp (видео-превью 16:9, прослушивание через MP3-конвертацию).
  */
-export type SearchSource = 'db' | 'sc' | 'yt';
-
-/**
- * `text` — лексический поиск (название/артист + строчки лирики) с тизером «по вайбу».
- * `vibe` — чисто семантический поиск по вайбу (борда + атмосфера под выдачу).
- */
+export type SearchSource = 'sc' | 'yt';
 export type SearchMode = 'text' | 'vibe';
 
 interface SearchPrefsState {
@@ -25,14 +19,21 @@ interface SearchPrefsState {
 export const useSearchPrefsStore = create<SearchPrefsState>()(
   persist(
     (set) => ({
-      source: 'db',
+      source: 'sc',
       setSource: (source) => set({ source }),
       mode: 'text',
-      setMode: (mode) => set({ mode }),
+      setMode: () => {},
     }),
     {
       name: 'sc-search-prefs',
       storage: createJSONStorage(() => tauriStorage),
+      merge: (persisted, current) => {
+        const p = persisted as Partial<SearchPrefsState> | undefined;
+        return {
+          ...current,
+          source: p?.source === 'yt' ? 'yt' : 'sc',
+        };
+      },
     },
   ),
 );

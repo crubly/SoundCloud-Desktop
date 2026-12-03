@@ -1,4 +1,4 @@
-import { Cloud, Sparkles, Type } from 'lucide-react';
+import { Cloud } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Youtube } from '../../lib/icons';
@@ -12,52 +12,29 @@ export const SearchControls = memo(function SearchControls({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const mode = useSearchPrefsStore((s) => s.mode);
-  const setMode = useSearchPrefsStore((s) => s.setMode);
   const source = useSearchPrefsStore((s) => s.source);
   const setSource = useSearchPrefsStore((s) => s.setSource);
 
-  const pickMode = (next: 'text' | 'vibe') => {
-    setMode(next);
-    setSource('db');
-  };
-
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    <div className="flex min-w-0 items-center gap-1.5">
+      {children}
       {showSources && (
-        <>
-          <div className="mr-1 flex shrink-0 items-center gap-0.5">
-            <SearchOption
-              active={mode === 'text' && source === 'db'}
-              onClick={() => pickMode('text')}
-              icon={<Type size={14} />}
-              label={t('search.mode.text')}
-            />
-            <SearchOption
-              active={mode === 'vibe' && source === 'db'}
-              onClick={() => pickMode('vibe')}
-              icon={<Sparkles size={14} />}
-              label={t('search.mode.vibe')}
-            />
-          </div>
+        <div className="flex shrink-0 items-center gap-1">
           <SearchOption
-            active={source === 'sc'}
-            onClick={() => setSource(source === 'sc' ? 'db' : 'sc')}
+            active={source !== 'yt'}
+            onClick={() => setSource('sc')}
             icon={<Cloud size={15} />}
             label={t('search.source.sc')}
             showLabel
           />
-        </>
-      )}
-      {children}
-      {showSources && (
-        <SearchOption
-          active={source === 'yt'}
-          onClick={() => setSource(source === 'yt' ? 'db' : 'yt')}
-          icon={<Youtube size={15} />}
-          label={t('search.source.yt')}
-          showLabel
-        />
+          <SearchOption
+            active={source === 'yt'}
+            onClick={() => setSource('yt')}
+            icon={<Youtube size={15} />}
+            label={t('search.source.yt')}
+            showLabel
+          />
+        </div>
       )}
     </div>
   );
