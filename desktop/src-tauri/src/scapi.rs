@@ -1188,6 +1188,9 @@ pub async fn handle(
     if !crate::network::server::verify_local_ipc_token(local_auth.as_deref()) {
         return Ok(err_json(401, "unauthorized"));
     }
+    if body.len() > 256 * 1024 {
+        return Ok(err_json(413, "payload too large"));
+    }
     let Some(c) = CATALOG.get() else {
         return Ok(err_json(503, "scapi not ready"));
     };
@@ -1203,7 +1206,6 @@ pub fn routes() -> impl Filter<Extract = impl warp::Reply, Error = warp::Rejecti
         .and(warp::path::full())
         .and(warp::query::<HashMap<String, String>>())
         .and(warp::header::optional::<String>("x-local-auth"))
-        .and(warp::body::content_length_limit(256 * 1024))
         .and(warp::body::bytes())
         .and_then(handle)
 }

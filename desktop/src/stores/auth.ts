@@ -5,6 +5,7 @@ import { trackedInvoke as invoke } from '../lib/diagnostics';
 import { preferredControlBase } from '../lib/host-status';
 import { initLikedUrns } from '../lib/likes';
 import { queryClient } from '../lib/query-client';
+import { useFavoritesStore } from './favorites';
 import type { Track } from './player';
 
 interface User {
@@ -85,9 +86,23 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     if (!user?.id) return;
     set({ user, isAuthenticated: true });
     void api<{ collection?: Track[] }>('/me/likes/tracks?page=1&page_size=100')
-      .then((res) => {
-        if (res?.collection?.length) {
-          initLikedUrns(res.collection);
+      .then(async (res) => {
+        const remote = res?.collection ?? [];
+        const remoteUrns = new Set(remote.map((t) => t.urn).filter(Boolean));
+        if (remote.length) {
+          initLikedUrns(remote);
+        }
+        const localTracks = Object.values(useFavoritesStore.getState().tracks).filter(
+          (t): t is Track => Boolean(t?.urn),
+        );
+        const toPush = localTracks.filter((t) => !remoteUrns.has(t.urn)).slice(0, 50);
+        for (const t of toPush) {
+          await api(`/likes/tracks/${encodeURIComponent(t.urn)}`, { method: 'PUT' }).catch(
+            () => {},
+          );
+        }
+        if (toPush.length) {
+          void queryClient.invalidateQueries({ queryKey: ['me', 'likes'] });
         }
       })
       .catch(() => {});
