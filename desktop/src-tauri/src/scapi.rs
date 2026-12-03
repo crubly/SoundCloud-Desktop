@@ -45,6 +45,11 @@ pub fn set_auth(auth: Option<crate::auth::ScAuth>) {
     if let Ok(mut guard) = AUTH.write() {
         *guard = auth;
     }
+    if let Some(c) = CATALOG.get()
+        && let Ok(mut id_guard) = c.me_id.try_write()
+    {
+        *id_guard = None;
+    }
 }
 
 fn has_auth() -> bool {
@@ -78,6 +83,7 @@ fn now_secs() -> u64 {
 pub struct ScCatalog {
     client: wreq::Client,
     client_id: RwLock<Option<String>>,
+    me_id: RwLock<Option<String>>,
     refresh_gate: Mutex<Option<Instant>>,
     fail_count: AtomicU8,
     cooldown_until: std::sync::atomic::AtomicU64,
@@ -90,12 +96,33 @@ impl ScCatalog {
         Self {
             client,
             client_id: RwLock::new(None),
+            me_id: RwLock::new(None),
             refresh_gate: Mutex::new(None),
             fail_count: AtomicU8::new(0),
             cooldown_until: std::sync::atomic::AtomicU64::new(0),
             app_handle: OnceLock::new(),
             playlist_cache: Mutex::new(HashMap::new()),
         }
+    }
+
+    async fn me_id(&self) -> Result<String, String> {
+        {
+            let guard = self.me_id.read().await;
+            if let Some(id) = guard.as_ref() {
+                return Ok(id.clone());
+            }
+        }
+        let me = self.get("/me", &[]).await?;
+        let id = me
+            .get("id")
+            .and_then(|v| {
+                v.as_u64()
+                    .map(|n| n.to_string())
+                    .or_else(|| v.as_str().map(str::to_string))
+            })
+            .ok_or_else(|| "missing user id in /me".to_string())?;
+        *self.me_id.write().await = Some(id.clone());
+        Ok(id)
     }
 
     pub fn set_app_handle(&self, handle: AppHandle) {
@@ -540,7 +567,8 @@ fn lyrics_none() -> Value {
 }
 
 fn strip_urn(id: &str) -> String {
-    id.rsplit(':').next().unwrap_or(id).to_string()
+    let decoded = urlencoding::decode(id).unwrap_or(std::borrow::Cow::Borrowed(id));
+    decoded.rsplit(':').next().unwrap_or(&decoded).to_string()
 }
 
 /// SC titles often lead with "<artist> - <title>"; LRCLIB indexes the clean
@@ -943,14 +971,16 @@ async fn route_catalog(
         ["likes", "tracks", id] => {
             let id = strip_urn(id);
             if has_auth() && (*method == warp::http::Method::PUT || *method == warp::http::Method::DELETE) {
-                return c.mutate_json(method, &format!("/me/track_likes/{id}")).await;
+                let me_id = c.me_id().await?;
+                return c.mutate_json(method, &format!("/users/{me_id}/track_likes/{id}")).await;
             }
             Ok(json!({ "liked": false }))
         }
         ["likes", "playlists", id] => {
             let id = strip_urn(id);
             if has_auth() && (*method == warp::http::Method::PUT || *method == warp::http::Method::DELETE) {
-                return c.mutate_json(method, &format!("/me/playlist_likes/{id}")).await;
+                let me_id = c.me_id().await?;
+                return c.mutate_json(method, &format!("/users/{me_id}/playlist_likes/{id}")).await;
             }
             Ok(json!({ "liked": false }))
         }
@@ -1020,10 +1050,11 @@ async fn route_catalog(
             if !has_auth() {
                 return Ok(empty_page(page, size));
             }
+            let me_id = c.me_id().await?;
             let offset = ((page - 1) * size).to_string();
             let v = c
                 .get(
-                    "/me/playlists",
+                    &format!("/users/{me_id}/playlists"),
                     &[
                         ("limit", size.to_string()),
                         ("offset", offset),
@@ -1074,10 +1105,11 @@ async fn route_catalog(
             if !has_auth() {
                 return Ok(empty_page(page, size));
             }
+            let me_id = c.me_id().await?;
             let offset = ((page - 1) * size).to_string();
             let mut v = c
                 .get(
-                    "/me/playlist_likes",
+                    &format!("/users/{me_id}/playlist_likes"),
                     &[
                         ("limit", size.to_string()),
                         ("offset", offset),
@@ -1092,10 +1124,11 @@ async fn route_catalog(
             if !has_auth() {
                 return Ok(empty_page(page, size));
             }
+            let me_id = c.me_id().await?;
             let offset = ((page - 1) * size).to_string();
             let mut v = c
                 .get(
-                    "/me/track_likes",
+                    &format!("/users/{me_id}/track_likes"),
                     &[
                         ("limit", size.to_string()),
                         ("offset", offset),
@@ -1110,10 +1143,11 @@ async fn route_catalog(
             if !has_auth() {
                 return Ok(empty_page(page, size));
             }
+            let me_id = c.me_id().await?;
             let offset = ((page - 1) * size).to_string();
             let v = c
                 .get(
-                    "/me/followings",
+                    &format!("/users/{me_id}/followings"),
                     &[
                         ("limit", size.to_string()),
                         ("offset", offset),
