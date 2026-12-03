@@ -272,12 +272,9 @@ export const SyncedLyrics = React.memo(({ lines }: { lines: LyricLine[] }) => {
   return (
     <div
       ref={containerRef}
-      className="relative flex-1 overflow-y-auto overscroll-contain scrollbar-hide px-[clamp(12px,5cqi,44px)] pt-[clamp(20px,9vh,64px)]"
-      style={{
-        maskImage: 'linear-gradient(transparent, black 14px, black calc(100% - 18px), transparent)',
-      }}
+      className="lyric-scroll relative flex-1 overflow-y-auto overscroll-contain scrollbar-hide px-[clamp(8px,2.4cqi,28px)] pt-[clamp(52px,15vh,150px)]"
     >
-      <div className="mx-auto flex max-w-[680px] flex-col gap-1.5">
+      <div className="mx-auto flex max-w-[680px] flex-col gap-[clamp(6px,1.3vh,16px)]">
         {displayLines.map((line, i) => {
           if (line.pause) {
             return (
@@ -353,12 +350,12 @@ export const LyricsSourceBadge = React.memo(
           ? t('track.cachedLyrics')
           : SOURCE_LABELS[source];
     return (
-      <div className="flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-4">
-        {label ? <span className="text-xs text-white/60">{label}</span> : <span />}
+      <div className="flex min-h-9 shrink-0 items-center justify-end gap-2 px-[clamp(8px,2.4cqi,28px)]">
+        {label && <span className="text-[11px] text-white/50">{label}</span>}
         <button
           type="button"
           onClick={onSearch}
-          className="ml-auto grid size-8 place-items-center rounded-md text-white/65 hover:text-white hover:bg-white/10 transition-colors active:scale-95 cursor-pointer"
+          className="grid size-8 place-items-center rounded-md text-white/65 hover:text-white hover:bg-white/10 transition-colors active:scale-95 cursor-pointer"
           aria-label={t('track.manualSearch')}
           title={t('track.manualSearch')}
         >

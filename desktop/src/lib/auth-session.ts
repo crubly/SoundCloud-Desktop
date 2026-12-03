@@ -7,20 +7,17 @@ import { setIsPremium } from './premium-cache';
 import { queryClient } from './query-client';
 
 interface ServerAuthState {
-  token: string | null;
+  authenticated: boolean;
   premium?: boolean;
 }
 
 /**
- * Apply Rust-owned session state to the frontend mirrors. The api-client token
- * mirror and the auth store are written ONLY here — always with a value Rust
- * just confirmed (command return or the `auth:changed` broadcast). Premium
- * mirror: `undefined` leaves it untouched (caller without the flag), token=null
- * clears it. Idempotent, so the initiating window and the tray can both run it.
+ * Apply Rust-owned session state to the frontend mirrors without exposing
+ * raw tokens or cookies to the WebView.
  */
-export function applyAuthFromServer(token: string | null, premium?: boolean): void {
-  setSessionId(token);
-  if (token) {
+export function applyAuthFromServer(authenticated: boolean, premium?: boolean): void {
+  setSessionId(authenticated ? 'sc-session' : null);
+  if (authenticated) {
     if (premium !== undefined) setIsPremium(premium);
     useAuthStore.setState({ hasSession: true });
   } else {
@@ -60,10 +57,10 @@ export async function initAuthBridge(): Promise<void> {
   // Подписка ПЕРЕД снимком: логин/логаут, случившийся пока читаем снимок,
   // иначе потерялся бы целиком.
   await listen<ServerAuthState>('auth:changed', (e) => {
-    applyAuthFromServer(e.payload?.token ?? null, e.payload?.premium);
+    applyAuthFromServer(Boolean(e.payload?.authenticated), e.payload?.premium);
   });
   const snap = await readAuthStatus();
   // Rust так и не ответил — зеркало не трогаем. Пусть его заполнит
   // `auth:changed`, а запросы подождут (`api-client`: гейт с потолком).
-  if (snap) applyAuthFromServer(snap.token ?? null, snap.premium);
+  if (snap) applyAuthFromServer(Boolean(snap.authenticated), snap.premium);
 }

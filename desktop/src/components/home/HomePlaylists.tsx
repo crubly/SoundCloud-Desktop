@@ -163,16 +163,7 @@ export const HomePlaylists = memo(function HomePlaylists({
                 </div>
               )}
 
-              {/* Bottom Dark Liquid Glass Frosted Overlay */}
-              <div
-                className="absolute inset-x-0 bottom-0 pt-10 pb-4 px-4"
-                style={{
-                  background:
-                    'linear-gradient(180deg, transparent 0%, rgba(12,12,15,0.78) 45%, rgba(10,10,12,0.94) 100%)',
-                  backdropFilter: 'blur(16px) saturate(180%)',
-                  WebkitBackdropFilter: 'blur(16px) saturate(180%)',
-                }}
-              >
+              <div className="home-poster-caption px-4 pb-4 pt-12">
                 <p className="text-[11.5px] font-medium text-white/60 leading-tight">
                   {t('sidebar.recentlyAdded')}
                 </p>
@@ -315,15 +306,7 @@ export const HomePlaylists = memo(function HomePlaylists({
                     <Music size={42} className="text-white/20" />
                   </div>
                 )}
-                <div
-                  className="absolute inset-x-0 bottom-0 pt-10 pb-4 px-4"
-                  style={{
-                    background:
-                      'linear-gradient(180deg, transparent 0%, rgba(12,12,15,0.78) 45%, rgba(10,10,12,0.94) 100%)',
-                    backdropFilter: 'blur(16px) saturate(180%)',
-                    WebkitBackdropFilter: 'blur(16px) saturate(180%)',
-                  }}
-                >
+                <div className="home-poster-caption px-4 pb-4 pt-12">
                   <p className="text-[11.5px] font-medium text-white/60 leading-tight">
                     {tr.genre || t('sidebar.recentlyAdded')}
                   </p>

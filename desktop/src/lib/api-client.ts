@@ -3,7 +3,7 @@ import i18n from '../i18n';
 import { useAppStatusStore } from '../stores/app-status';
 import { useAuthStore } from '../stores/auth';
 import { noteAuthGap, noteRateLimit, noteSuccess } from './auth-recovery';
-import { API_BASE, API_STAR_BASE } from './constants';
+import { API_BASE, API_STAR_BASE, getLocalIpcToken } from './constants';
 import { logHttpError, logHttpFailure, logInfo, trackAsync } from './diagnostics';
 import { edgeFetch } from './edge';
 import {
@@ -247,6 +247,10 @@ export async function apiRequest<T = unknown>(
   // Мост мог ещё не дойти до зеркала — иначе запрос уйдёт без сессии в никуда.
   if (!sessionKnown) await awaitSessionKnown();
   const headers = new Headers(init.headers);
+  const ipcToken = getLocalIpcToken();
+  if (ipcToken) {
+    headers.set('x-local-auth', ipcToken);
+  }
   // Защита от попадания строки "undefined"/"null" в header при апгрейдах формата API.
   const authenticated = !!sessionId && sessionId !== 'undefined' && sessionId !== 'null';
   if (authenticated) {

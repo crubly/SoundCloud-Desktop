@@ -42,6 +42,7 @@ export const NEWS: NewsItem[] = [];
 
 let _staticPort: number | null = null;
 let _proxyPort: number | null = null;
+let _localIpcToken = '';
 
 export function setServerPorts(staticP: number, proxy: number) {
   _staticPort = staticP;
@@ -54,6 +55,14 @@ export function setServerPorts(staticP: number, proxy: number) {
   STORAGE_BASE = api;
   STORAGE_PREMIUM_BASE = api;
   PAY_BASE = api;
+}
+
+export function setLocalIpcToken(token: string) {
+  _localIpcToken = token;
+}
+
+export function getLocalIpcToken(): string {
+  return _localIpcToken;
 }
 
 export function getStaticPort(): number | null {

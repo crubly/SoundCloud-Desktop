@@ -192,7 +192,12 @@ impl ScCatalog {
             .map_err(|e| format!("decode: {e}"))
     }
 
-    async fn mutate_json(&self, method: &warp::http::Method, path: &str) -> Result<Value, String> {
+    async fn mutate_json_body(
+        &self,
+        method: &warp::http::Method,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<Value, String> {
         let cid = self.client_id().await?;
         let url = build_sc_url(path, &cid, &[]);
         let builder = match *method {
@@ -200,12 +205,15 @@ impl ScCatalog {
             warp::http::Method::DELETE => self.client.delete(&url),
             _ => self.client.post(&url),
         };
-        let req = apply_auth(
+        let mut req = apply_auth(
             builder
                 .header("User-Agent", SC_USER_AGENT)
-                .header("Content-Length", "0")
                 .timeout(REQUEST_TIMEOUT),
         );
+        req = match body {
+            Some(v) => req.header("Content-Type", "application/json").json(&v),
+            None => req.header("Content-Length", "0"),
+        };
         let resp = req.send().await.map_err(|e| format!("request: {e}"))?;
         let status = resp.status();
         if !status.is_success() {
@@ -217,6 +225,10 @@ impl ScCatalog {
         } else {
             Ok(serde_json::from_str(&text).unwrap_or_else(|_| json!({ "ok": true })))
         }
+    }
+
+    async fn mutate_json(&self, method: &warp::http::Method, path: &str) -> Result<Value, String> {
+        self.mutate_json_body(method, path, None).await
     }
 
     /// Perform a GET against api-v2.soundcloud.com with a fresh `client_id`.
@@ -572,6 +584,7 @@ async fn route_catalog(
     method: &warp::http::Method,
     path: &str,
     q: &HashMap<String, String>,
+    body: &[u8],
 ) -> Result<Value, String> {
     let trimmed = path.trim_end_matches('/').trim_start_matches('/');
     let segments: Vec<&str> = trimmed.split('/').filter(|s| !s.is_empty()).collect();
@@ -998,6 +1011,43 @@ async fn route_catalog(
                 .await?;
             Ok(wrap_page(v, page, size))
         }
+        ["me", "playlists", id, "tracks"] => {
+            let id = strip_urn(id);
+            if !has_auth() {
+                return Err("requires auth".into());
+            }
+            if *method != warp::http::Method::PUT && *method != warp::http::Method::POST {
+                return Err("not found".into());
+            }
+            let payload: Value =
+                serde_json::from_slice(body).map_err(|e| format!("invalid json: {e}"))?;
+            let add_ids: Vec<u64> = payload
+                .get("trackIds")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_u64())
+                .collect();
+            let playlist = c.get(&format!("/playlists/{id}"), &[]).await?;
+            let mut merged: Vec<u64> = playlist
+                .get("tracks")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|t| t.get("id").and_then(Value::as_u64))
+                .collect();
+            for tid in add_ids {
+                if !merged.contains(&tid) {
+                    merged.push(tid);
+                }
+            }
+            let body_json = json!({ "playlist": { "tracks": merged } });
+            let res = c
+                .mutate_json_body(&warp::http::Method::PUT, &format!("/playlists/{id}"), Some(body_json))
+                .await?;
+            c.playlist_cache.lock().await.remove(&id);
+            Ok(res)
+        }
         ["me", "likes", "playlists"] => {
             if !has_auth() {
                 return Ok(empty_page(page, size));
@@ -1132,7 +1182,12 @@ pub async fn handle(
     method: warp::http::Method,
     full: warp::path::FullPath,
     q: HashMap<String, String>,
+    local_auth: Option<String>,
+    body: bytes::Bytes,
 ) -> Result<ScReply, warp::Rejection> {
+    if !crate::network::server::verify_local_ipc_token(local_auth.as_deref()) {
+        return Ok(err_json(401, "unauthorized"));
+    }
     let Some(c) = CATALOG.get() else {
         return Ok(err_json(503, "scapi not ready"));
     };
@@ -1140,12 +1195,15 @@ pub async fn handle(
     if path.starts_with("/p/") || path.starts_with("/img/") {
         return Ok(err_json(404, "not found"));
     }
-    Ok(reply_for(route_catalog(c, &method, path, &q).await))
+    Ok(reply_for(route_catalog(c, &method, path, &q, &body).await))
 }
 
 pub fn routes() -> impl Filter<Extract = impl warp::Reply, Error = warp::Rejection> + Clone {
     warp::method()
         .and(warp::path::full())
         .and(warp::query::<HashMap<String, String>>())
+        .and(warp::header::optional::<String>("x-local-auth"))
+        .and(warp::body::content_length_limit(256 * 1024))
+        .and(warp::body::bytes())
         .and_then(handle)
 }

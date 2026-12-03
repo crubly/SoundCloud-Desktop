@@ -7,8 +7,6 @@ import { useSearchHistoryStore } from '../../stores/searchHistory';
 import { useSearchQueryStore } from '../../stores/searchQuery';
 import { isSoundCloudUrl, isYouTubeUrl } from '../search/utils';
 
-/* Compact floating Liquid Glass search pill in the top-right corner (Apple Music Tahoe style).
- * Expands smoothly when focused and opens recent search history in a Liquid Glass popover. */
 export const GlobalSearch = memo(function GlobalSearch() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -47,31 +45,12 @@ export const GlobalSearch = memo(function GlobalSearch() {
   };
 
   return (
-    <div
-      className={`relative transition-[width] duration-300 ease-[var(--ease-apple)] ${
-        focused || q ? 'w-[280px] sm:w-[320px]' : 'w-[196px] sm:w-[220px]'
-      }`}
-      style={{ isolation: 'isolate' }}
-    >
-      <div
-        className="liquid-pill relative flex items-center gap-2 h-8 pl-3 pr-2 rounded-full overflow-hidden"
-        style={
-          focused
-            ? {
-                borderColor: 'rgba(255,255,255,0.28)',
-                boxShadow:
-                  'inset 0 1px 0.5px rgba(255,255,255,0.34), 0 12px 32px rgba(0,0,0,0.7), 0 0 18px var(--color-accent-glow)',
-              }
-            : undefined
-        }
-      >
-        <SearchIcon
-          size={14}
-          className="shrink-0 transition-colors duration-200"
-          style={{ color: focused ? 'var(--color-accent)' : 'rgba(255,255,255,0.5)' }}
-        />
+    <div className="relative w-[clamp(138px,29cqi,330px)] min-w-0">
+      <div className="liquid-pill flex h-9 items-center gap-2 overflow-hidden rounded-xl pl-3 pr-2 focus-within:ring-1 focus-within:ring-white/40">
+        <SearchIcon size={15} className="shrink-0 text-white/55" />
         <input
           id="global-search-input"
+          aria-label={t('search.globalPlaceholder')}
           value={q}
           onChange={(e) => change(e.target.value)}
           onFocus={() => {
@@ -94,7 +73,7 @@ export const GlobalSearch = memo(function GlobalSearch() {
           className="flex-1 min-w-0 bg-transparent outline-none text-[12.5px] font-medium text-white/92 placeholder:text-white/42 select-text"
         />
         {isUrl && (
-          <span className="shrink-0 text-[9px] uppercase tracking-wide text-accent px-1.5 py-0.5 rounded-full bg-accent/15 border border-accent/25">
+          <span className="hidden shrink-0 text-[9px] uppercase tracking-wide text-accent px-1.5 py-0.5 rounded-full bg-accent/15 border border-accent/25 @min-[760px]:inline">
             {t('search.urlHint')}
           </span>
         )}

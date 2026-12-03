@@ -6,7 +6,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { changeAppLanguage } from './i18n';
 import { initAuthBridge } from './lib/auth-session';
 import { setupCacheMaintenance } from './lib/cache';
-import { setServerPorts } from './lib/constants';
+import { setLocalIpcToken, setServerPorts } from './lib/constants';
 import { trackedInvoke as invoke, setupUiWatchdog } from './lib/diagnostics';
 import { initEdge } from './lib/edge';
 import { installFpsCap } from './lib/fps-cap';
@@ -80,8 +80,12 @@ async function bootstrap() {
   const settings = useSettingsStore.getState();
   await changeAppLanguage(settings.language);
 
-  const [staticPort, proxyPort] = await invoke<[number, number]>('get_server_ports');
+  const [[staticPort, proxyPort], ipcToken] = await Promise.all([
+    invoke<[number, number]>('get_server_ports'),
+    invoke<string>('get_local_ipc_token'),
+  ]);
   setServerPorts(staticPort, proxyPort);
+  setLocalIpcToken(ipcToken);
 
   // Вердикт транспорта (прямой / relay / воркеры) — до первого запроса,
   // иначе забаненный юзер платит таймаутом на логине.

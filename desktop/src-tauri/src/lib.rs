@@ -188,6 +188,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             network::server::get_server_ports,
+            network::server::get_local_ipc_token,
             app::diagnostics::diagnostics_log,
             discord::discord_connect,
             discord::discord_disconnect,

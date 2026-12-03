@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import { useMountTransition } from '../../lib/hooks';
 import { useLyricsStore } from '../../stores/lyrics';
 import { usePlayerStore } from '../../stores/player';
@@ -7,7 +7,6 @@ import { LyricsBackdrop } from './lyrics/LyricsBackdrop';
 import { LyricsHeader } from './lyrics/LyricsHeader';
 import { LyricsPane } from './lyrics/LyricsPane';
 import { LyricsVisualizer } from './lyrics/LyricsVisualizer';
-import { SplitDivider } from './lyrics/SplitDivider';
 import { TimedCommentsRail } from './lyrics/TimedComments';
 import { TrackColumn } from './lyrics/TrackColumn';
 
@@ -19,10 +18,7 @@ export const LyricsPanel = React.memo(() => {
   const rightPanelOpen = useLyricsStore((s) => s.rightPanelOpen);
   const setRightPanelOpen = useLyricsStore((s) => s.setRightPanelOpen);
   const toggleRightPanel = useLyricsStore((s) => s.toggleRightPanel);
-  const splitRatio = useLyricsStore((s) => s.splitRatio);
-  const setSplitRatio = useLyricsStore((s) => s.setSplitRatio);
   const track = usePlayerStore((s) => s.currentTrack);
-  const splitLayoutRef = useRef<HTMLDivElement>(null);
   const visualizerEnabled = useSettingsStore((s) => s.lyricsVisualizer);
   const hideTuning = useSettingsStore((s) => s.fullscreenHideTuning);
 
@@ -33,15 +29,13 @@ export const LyricsPanel = React.memo(() => {
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape' && !e.defaultPrevented) close();
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [open, close]);
 
   if (!mounted || !track) return null;
-
-  const splitPercent = splitRatio * 100;
 
   return (
     <div
@@ -56,7 +50,7 @@ export const LyricsPanel = React.memo(() => {
         } as React.CSSProperties
       }
     >
-      <LyricsBackdrop />
+      <LyricsBackdrop artworkUrl={track.artwork_url} />
       {visualizerEnabled && <LyricsVisualizer />}
 
       <LyricsHeader
@@ -71,25 +65,12 @@ export const LyricsPanel = React.memo(() => {
       />
 
       {rightPanelOpen ? (
-        <div
-          ref={splitLayoutRef}
-          className="relative z-10 grid flex-1 min-h-0"
-          style={{
-            isolation: 'isolate',
-            gridTemplateColumns: `${splitPercent}% ${100 - splitPercent}%`,
-          }}
-        >
+        <div className="relative z-10 isolate mx-auto grid min-h-0 w-full max-w-[1640px] flex-1 grid-cols-[minmax(0,4fr)_minmax(0,6fr)] gap-[clamp(20px,4vw,70px)] px-[clamp(24px,6vw,104px)]">
           <div className="min-w-0 min-h-0">
             <TrackColumn track={track} hideTuning={hideTuning} />
           </div>
 
-          <SplitDivider
-            splitRatio={splitRatio}
-            onChange={setSplitRatio}
-            layoutRef={splitLayoutRef}
-          />
-
-          <div className="min-w-0 min-h-0 flex flex-col relative @container bg-[#121214]">
+          <div className="relative @container flex min-h-0 min-w-0 flex-col">
             {tab === 'comments' ? (
               <TimedCommentsRail trackUrn={track.urn} />
             ) : (

@@ -67,7 +67,7 @@ function Songs({ favorites }: { favorites: boolean }) {
         </button>
       </div>
       {tracks.length ? (
-        <TracksTable tracks={tracks} onPlay={continuation} />
+        <TracksTable tracks={tracks} onPlay={continuation} showLike={!favorites} />
       ) : (
         <p className="text-sm text-white/60">
           {t(q ? 'library.noMatches' : favorites ? 'library.noLikedTracks' : 'library.noSongs')}

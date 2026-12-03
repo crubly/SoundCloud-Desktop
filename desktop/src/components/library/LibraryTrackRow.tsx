@@ -18,11 +18,13 @@ export const LibraryTrackRow = React.memo(
     track,
     queue,
     onPlay,
+    showLike = true,
   }: {
     track: Track;
     index: number;
     queue: Track[];
     onPlay?: () => void;
+    showLike?: boolean;
   }) {
     const { t } = useTranslation();
     const navigate = useNavigate();
@@ -42,14 +44,16 @@ export const LibraryTrackRow = React.memo(
     return (
       <div
         data-active={isThis ? 'true' : undefined}
+        data-show-like={showLike}
         onDoubleClick={togglePlay}
         onMouseEnter={() => preloadTrack(track.urn)}
         className="group liquid-table-row grid library-track-columns items-center gap-3 px-2 py-2 select-none"
       >
-        {/* 1. Left Star ★ gutter (Reference Image 3) */}
-        <div className="flex items-center justify-center">
-          <LikeButton track={track} />
-        </div>
+        {showLike && (
+          <div className="flex items-center justify-center">
+            <LikeButton track={track} />
+          </div>
+        )}
 
         {/* 2. Song column: 42×42 rounded-[8px] artwork + Title + Explicit/HQ badge */}
         <div className="flex items-center gap-3.5 min-w-0 pr-2">
@@ -126,8 +130,9 @@ export const LibraryTrackRow = React.memo(
           </AddToPlaylistDialog>
         </div>
 
-        {/* Inset hairline bottom border starting after artwork (Reference Image 3) */}
-        <div className="pointer-events-none absolute bottom-0 left-[86px] right-2 h-px bg-white/[0.06]" />
+        <div
+          className={`pointer-events-none absolute bottom-0 right-2 h-px bg-white/[0.06] ${showLike ? 'left-[86px]' : 'left-[50px]'}`}
+        />
       </div>
     );
   },
@@ -138,5 +143,6 @@ export const LibraryTrackRow = React.memo(
     prev.track.enrichment === next.track.enrichment &&
     sameScdMeta(prev.track._scd_meta, next.track._scd_meta) &&
     prev.queue === next.queue &&
-    prev.onPlay === next.onPlay,
+    prev.onPlay === next.onPlay &&
+    prev.showLike === next.showLike,
 );

@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use base64::Engine as _;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tokio::sync::RwLock;
 
@@ -18,6 +20,7 @@ use crate::app::diagnostics::log_native;
 use crate::rt::AppHandle;
 
 const SESSION_FILE: &str = "auth_session.json";
+const KEY_FILE: &str = "auth_key.bin";
 const LEGACY_FILE: &str = "sc-auth.json";
 const EVENT: &str = "auth:changed";
 const LOGIN_WINDOW_LABEL: &str = "sc-login";
@@ -50,6 +53,13 @@ pub struct AuthState {
     pub premium: bool,
 }
 
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct AuthPublicState {
+    pub authenticated: bool,
+    #[serde(default)]
+    pub premium: bool,
+}
+
 #[derive(Clone, Default, Debug)]
 pub struct ScAuth {
     pub oauth_token: Option<String>,
@@ -57,6 +67,13 @@ pub struct ScAuth {
 }
 
 impl AuthState {
+    pub fn to_public(&self) -> AuthPublicState {
+        AuthPublicState {
+            authenticated: self.to_sc_auth().is_some(),
+            premium: self.premium,
+        }
+    }
+
     pub fn to_sc_auth(&self) -> Option<ScAuth> {
         let oauth_token = self.token.as_ref().filter(|t| is_usable(t)).cloned();
         let cookie_header = self
@@ -76,6 +93,7 @@ impl AuthState {
 
 pub struct SessionStore {
     path: PathBuf,
+    key: [u8; 32],
     state: RwLock<AuthState>,
     #[allow(dead_code)]
     http: wreq::Client,
@@ -87,16 +105,17 @@ impl SessionStore {
     pub fn init(
         app_data_dir: PathBuf,
         http: wreq::Client,
-        #[allow(dead_code)]
-    rt: tokio::runtime::Handle,
+        rt: tokio::runtime::Handle,
     ) -> Arc<Self> {
         let path = app_data_dir.join(SESSION_FILE);
-        let state = load_state(&path)
-            .or_else(|| migrate_legacy(&app_data_dir.join(LEGACY_FILE), &path))
+        let key = load_or_create_key(&app_data_dir.join(KEY_FILE));
+        let state = load_state(&path, &key)
+            .or_else(|| migrate_legacy(&app_data_dir.join(LEGACY_FILE), &path, &key))
             .unwrap_or_default();
         sync_runtime_auth(state.to_sc_auth());
         Arc::new(Self {
             path,
+            key,
             state: RwLock::new(state),
             http,
             rt,
@@ -113,17 +132,186 @@ fn is_usable(token: &str) -> bool {
     !token.is_empty() && token != "undefined" && token != "null"
 }
 
-fn load_state(path: &Path) -> Option<AuthState> {
-    let bytes = std::fs::read(path).ok()?;
-    let state = serde_json::from_slice::<AuthState>(&bytes).ok()?;
-    match &state.token {
-        Some(t) if is_usable(t) => Some(state),
-        _ if state.cookie_header.as_deref().is_some_and(|s| !s.is_empty()) => Some(state),
-        _ => None,
+#[derive(Serialize, Deserialize)]
+struct EncryptedEnvelope {
+    v: u8,
+    nonce: String,
+    mac: String,
+    data: String,
+}
+
+fn random_bytes(out: &mut [u8]) {
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        if let Ok(mut f) = std::fs::File::open("/dev/urandom")
+            && f.read_exact(out).is_ok()
+        {
+            return;
+        }
+    }
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    let mut offset = 0;
+    while offset < out.len() {
+        let mut h = Sha256::new();
+        let mut s = RandomState::new().build_hasher();
+        s.write_u64(offset as u64);
+        h.update(s.finish().to_le_bytes());
+        let digest: [u8; 32] = h.finalize().into();
+        let take = (out.len() - offset).min(32);
+        out[offset..offset + take].copy_from_slice(&digest[..take]);
+        offset += take;
     }
 }
 
-fn migrate_legacy(legacy: &Path, dest: &Path) -> Option<AuthState> {
+fn set_owner_only_perms(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+}
+
+fn load_or_create_key(path: &Path) -> [u8; 32] {
+    if let Ok(bytes) = std::fs::read(path)
+        && bytes.len() == 32
+    {
+        let mut key = [0u8; 32];
+        key.copy_from_slice(&bytes);
+        return key;
+    }
+    let mut key = [0u8; 32];
+    random_bytes(&mut key);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if std::fs::write(path, key).is_ok() {
+        set_owner_only_perms(path);
+    }
+    key
+}
+
+fn hmac_sha256(key: &[u8; 32], msg: &[u8]) -> [u8; 32] {
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5cu8; 64];
+    for (i, &b) in key.iter().enumerate() {
+        ipad[i] ^= b;
+        opad[i] ^= b;
+    }
+    let mut inner = Sha256::new();
+    inner.update(ipad);
+    inner.update(msg);
+    let inner_hash = inner.finalize();
+
+    let mut outer = Sha256::new();
+    outer.update(opad);
+    outer.update(inner_hash);
+    outer.finalize().into()
+}
+
+fn derive_subkey(master: &[u8; 32], label: &[u8]) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(master);
+    h.update(label);
+    h.finalize().into()
+}
+
+fn xor_keystream(enc_key: &[u8; 32], nonce: &[u8], data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len());
+    for (idx, chunk) in data.chunks(32).enumerate() {
+        let mut h = Sha256::new();
+        h.update(enc_key);
+        h.update(nonce);
+        h.update((idx as u64).to_le_bytes());
+        let stream: [u8; 32] = h.finalize().into();
+        for (b, k) in chunk.iter().zip(stream.iter()) {
+            out.push(b ^ k);
+        }
+    }
+    out
+}
+
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn encrypt_state(key: &[u8; 32], state: &AuthState) -> std::io::Result<Vec<u8>> {
+    let plaintext = serde_json::to_vec(state).map_err(std::io::Error::other)?;
+    let mut nonce = [0u8; 16];
+    random_bytes(&mut nonce);
+    let enc_key = derive_subkey(key, b"enc");
+    let mac_key = derive_subkey(key, b"mac");
+    let ciphertext = xor_keystream(&enc_key, &nonce, &plaintext);
+
+    let mut mac_input = Vec::with_capacity(nonce.len() + ciphertext.len());
+    mac_input.extend_from_slice(&nonce);
+    mac_input.extend_from_slice(&ciphertext);
+    let mac = hmac_sha256(&mac_key, &mac_input);
+
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let env = EncryptedEnvelope {
+        v: 2,
+        nonce: b64.encode(nonce),
+        mac: b64.encode(mac),
+        data: b64.encode(ciphertext),
+    };
+    serde_json::to_vec(&env).map_err(std::io::Error::other)
+}
+
+fn decrypt_state(key: &[u8; 32], bytes: &[u8]) -> Option<(AuthState, bool)> {
+    if let Ok(env) = serde_json::from_slice::<EncryptedEnvelope>(bytes)
+        && env.v == 2
+    {
+        let b64 = base64::engine::general_purpose::STANDARD;
+        let nonce = b64.decode(&env.nonce).ok()?;
+        let mac = b64.decode(&env.mac).ok()?;
+        let ciphertext = b64.decode(&env.data).ok()?;
+        let mac_key = derive_subkey(key, b"mac");
+        let mut mac_input = Vec::with_capacity(nonce.len() + ciphertext.len());
+        mac_input.extend_from_slice(&nonce);
+        mac_input.extend_from_slice(&ciphertext);
+        let expected_mac = hmac_sha256(&mac_key, &mac_input);
+        if !ct_eq(&mac, &expected_mac) {
+            return None;
+        }
+        let enc_key = derive_subkey(key, b"enc");
+        let plaintext = xor_keystream(&enc_key, &nonce, &ciphertext);
+        let state = serde_json::from_slice::<AuthState>(&plaintext).ok()?;
+        return Some((state, false));
+    }
+
+    // Legacy plaintext AuthState -> migrate to encrypted format.
+    let state = serde_json::from_slice::<AuthState>(bytes).ok()?;
+    Some((state, true))
+}
+
+fn load_state(path: &Path, key: &[u8; 32]) -> Option<AuthState> {
+    let bytes = std::fs::read(path).ok()?;
+    let (state, needs_reencrypt) = decrypt_state(key, &bytes)?;
+    let valid = match &state.token {
+        Some(t) if is_usable(t) => true,
+        _ => state.cookie_header.as_deref().is_some_and(|s| !s.is_empty()),
+    };
+    if !valid {
+        return None;
+    }
+    if needs_reencrypt {
+        let _ = write_state(path, key, &state);
+    }
+    Some(state)
+}
+
+fn migrate_legacy(legacy: &Path, dest: &Path, key: &[u8; 32]) -> Option<AuthState> {
     let bytes = std::fs::read(legacy).ok()?;
     let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
     let token = v.get("state")?.get("sessionId")?.as_str()?.to_string();
@@ -136,11 +324,11 @@ fn migrate_legacy(legacy: &Path, dest: &Path) -> Option<AuthState> {
         cookies: Vec::new(),
         premium: false,
     };
-    let _ = write_state(dest, &state);
+    let _ = write_state(dest, key, &state);
     Some(state)
 }
 
-fn write_state(path: &Path, state: &AuthState) -> std::io::Result<()> {
+fn write_state(path: &Path, key: &[u8; 32], state: &AuthState) -> std::io::Result<()> {
     if state.token.is_none() && state.cookie_header.is_none() {
         return match std::fs::remove_file(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
@@ -150,7 +338,7 @@ fn write_state(path: &Path, state: &AuthState) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let bytes = serde_json::to_vec(state).map_err(std::io::Error::other)?;
+    let bytes = encrypt_state(key, state)?;
     let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
     {
         use std::io::Write;
@@ -158,10 +346,12 @@ fn write_state(path: &Path, state: &AuthState) -> std::io::Result<()> {
         f.write_all(&bytes)?;
         f.sync_all()?;
     }
+    set_owner_only_perms(&tmp);
     if let Err(e) = std::fs::rename(&tmp, path) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
     }
+    set_owner_only_perms(path);
     Ok(())
 }
 
@@ -183,12 +373,13 @@ fn build_cookie_header(cookies: &[StoredCookie]) -> Option<String> {
 
 async fn commit_auth_state(app: &AppHandle, store: &Arc<SessionStore>, new_state: AuthState) {
     sync_runtime_auth(new_state.to_sc_auth());
+    let public = new_state.to_public();
     let mut guard = store.state.write().await;
-    *guard = new_state.clone();
-    if let Err(e) = write_state(&store.path, &guard) {
+    *guard = new_state;
+    if let Err(e) = write_state(&store.path, &store.key, &guard) {
         log_native(app, "ERROR", format!("[auth] persist failed: {e}"));
     }
-    app.emit(EVENT, new_state).ok();
+    app.emit(EVENT, public).ok();
 }
 
 fn extract_cookies_from_webview(win: &tauri::WebviewWindow) -> Option<AuthState> {
@@ -410,8 +601,8 @@ fn format_cookies_export(state: &AuthState, format: &str) -> Result<String, Stri
 }
 
 #[tauri::command]
-pub async fn auth_status(state: State<'_, Arc<SessionStore>>) -> Result<AuthState, String> {
-    Ok(state.state.read().await.clone())
+pub async fn auth_status(state: State<'_, Arc<SessionStore>>) -> Result<AuthPublicState, String> {
+    Ok(state.state.read().await.to_public())
 }
 
 #[tauri::command]
@@ -436,10 +627,10 @@ pub async fn auth_set_premium(
         return Ok(());
     }
     guard.premium = premium;
-    if let Err(e) = write_state(&state.path, &guard) {
+    if let Err(e) = write_state(&state.path, &state.key, &guard) {
         log_native(&app, "ERROR", format!("[auth] premium persist failed: {e}"));
     }
-    app.emit(EVENT, guard.clone()).ok();
+    app.emit(EVENT, guard.to_public()).ok();
     Ok(())
 }
 
@@ -453,10 +644,10 @@ pub async fn auth_logout(
     {
         let mut guard = state.state.write().await;
         *guard = AuthState::default();
-        if let Err(e) = write_state(&state.path, &AuthState::default()) {
+        if let Err(e) = write_state(&state.path, &state.key, &AuthState::default()) {
             log_native(&app, "ERROR", format!("[auth] clear failed: {e}"));
         }
-        app.emit(EVENT, AuthState::default()).ok();
+        app.emit(EVENT, AuthPublicState::default()).ok();
     }
     if let Some(win) = app.get_webview_window(LOGIN_WINDOW_LABEL) {
         let _ = win.clear_all_browsing_data();
@@ -480,10 +671,23 @@ pub async fn sc_auth_login(
     }
 
     let url: tauri::Url = SC_SIGNIN_URL.parse().map_err(|e| format!("bad url: {e}"))?;
+    #[cfg(target_os = "macos")]
+    let login_ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15";
+    #[cfg(not(target_os = "macos"))]
+    let login_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
     let win = WebviewWindowBuilder::new(&app, LOGIN_WINDOW_LABEL, WebviewUrl::External(url))
         .title("Sign in to SoundCloud")
         .inner_size(960.0, 740.0)
         .center()
+        .user_agent(login_ua)
+        .on_new_window(|popup_url, _features| {
+            if matches!(popup_url.scheme(), "https" | "http" | "about") {
+                tauri::webview::NewWindowResponse::Allow
+            } else {
+                tauri::webview::NewWindowResponse::Deny
+            }
+        })
         .build()
         .map_err(|e| format!("failed to open login window: {e}"))?;
 
@@ -524,10 +728,11 @@ pub async fn sc_auth_import_cookies(
     input: String,
     app: AppHandle,
     state: State<'_, Arc<SessionStore>>,
-) -> Result<AuthState, String> {
+) -> Result<AuthPublicState, String> {
     let parsed = parse_cookie_import(&input)?;
-    commit_auth_state(&app, &state, parsed.clone()).await;
-    Ok(parsed)
+    let public = parsed.to_public();
+    commit_auth_state(&app, &state, parsed).await;
+    Ok(public)
 }
 
 #[tauri::command]

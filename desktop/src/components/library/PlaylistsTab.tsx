@@ -1,29 +1,59 @@
+import { useQuery } from '@tanstack/react-query';
 import { useDeferredValue, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../../lib/api';
 import { art } from '../../lib/formatters';
 import { ListMusic, Plus } from '../../lib/icons';
+import { useAuthStore } from '../../stores/auth';
 import { useLocalPlaylists } from '../../stores/playlists';
 import { useSettingsStore } from '../../stores/settings';
 import { CreatePlaylistDialog } from '../music/CreatePlaylistDialog';
 import { LibrarySearch } from './LibrarySearch';
+
+interface RemotePlaylist {
+  urn: string;
+  title: string;
+  artwork_url?: string | null;
+  track_count?: number;
+  tracks?: Array<{ artwork_url?: string | null }>;
+}
 
 export function PlaylistsTab() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [filter, setFilter] = useState('');
   const q = useDeferredValue(filter.trim().toLowerCase());
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const local = useLocalPlaylists((state) => state.playlists);
   const saved = useSettingsStore((state) => state.pinnedPlaylists);
-  const entries = [
+
+  const { data: remoteData } = useQuery({
+    queryKey: ['me', 'playlists'],
+    queryFn: () => api<{ collection: RemotePlaylist[] }>('/me/playlists?page=1&page_size=50'),
+    enabled: isAuthenticated,
+  });
+
+  const seen = new Set<string>();
+  const merged = [
     ...local.map(({ urn, title, tracks }) => ({
       urn,
       title,
       artworkUrl: tracks.find((track) => track.artwork_url)?.artwork_url,
       trackCount: tracks.length,
     })),
+    ...(remoteData?.collection ?? []).map((p) => ({
+      urn: p.urn,
+      title: p.title,
+      artworkUrl: p.artwork_url ?? p.tracks?.find((t) => t.artwork_url)?.artwork_url ?? undefined,
+      trackCount: p.track_count ?? p.tracks?.length,
+    })),
     ...saved.map((item) => ({ ...item, trackCount: undefined })),
-  ].filter(({ title }) => title.toLowerCase().includes(q));
+  ].filter((item) => {
+    if (!item.urn || seen.has(item.urn)) return false;
+    seen.add(item.urn);
+    return item.title.toLowerCase().includes(q);
+  });
 
   return (
     <section className="catalog-page space-y-5">
@@ -38,7 +68,7 @@ export function PlaylistsTab() {
         </CreatePlaylistDialog>
       </header>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))] gap-3">
-        {entries.map(({ urn, title, artworkUrl, trackCount }) => {
+        {merged.map(({ urn, title, artworkUrl, trackCount }) => {
           const cover = art(artworkUrl, 't200x200');
           return (
             <Link
@@ -65,7 +95,7 @@ export function PlaylistsTab() {
           );
         })}
       </div>
-      {!entries.length && (
+      {!merged.length && (
         <p className="text-sm text-white/60">
           {t(q ? 'library.noMatches' : 'library.noPlaylists')}
         </p>

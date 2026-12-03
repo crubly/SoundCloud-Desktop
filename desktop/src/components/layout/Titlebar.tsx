@@ -13,6 +13,7 @@ import {
 } from '../../lib/icons';
 import { isMac } from '../../lib/platform';
 import { toggleWindowFullscreen } from '../../lib/window';
+import { SearchControls } from '../search/SearchControls';
 import { GlobalSearch } from './GlobalSearch';
 
 const pillBtnCls =
@@ -70,23 +71,24 @@ export const Titlebar = React.memo(({ onOpenKeybindings }: { onOpenKeybindings?:
   const { t } = useTranslation();
   const win = getCurrentWindow();
   const mac = isMac();
+  const { pathname } = useLocation();
 
   return (
     <header
-      className="absolute top-0 left-0 right-0 z-40 h-14 flex items-center justify-between gap-3 px-6 select-none pointer-events-none"
+      className="@container absolute top-0 left-0 right-0 z-40 h-14 flex items-center justify-between gap-2 px-4 select-none pointer-events-none @min-[760px]:px-6"
       data-tauri-drag-region
     >
       {/* Full-width invisible drag strip */}
       <div className="absolute inset-0 pointer-events-auto" data-tauri-drag-region />
 
       {/* LEFT: Floating Liquid Glass Back / Forward Pill */}
-      <div className="relative z-10 flex items-center gap-2">
+      <div className="relative z-10 flex shrink-0 items-center gap-2">
         <NavButtons />
       </div>
 
       {/* RIGHT: Floating Action Pill [••• | Fullscreen] + Search Pill + Windows Controls Pill */}
-      <div className="relative z-10 flex items-center gap-2.5 pointer-events-auto">
-        <div className="liquid-pill h-8 px-1.5 rounded-full flex items-center gap-0.5">
+      <div className="relative z-10 flex min-w-0 items-center gap-2 pointer-events-auto">
+        <div className="liquid-pill h-8 shrink-0 px-1.5 rounded-full flex items-center gap-0.5">
           {onOpenKeybindings && (
             <button
               type="button"
@@ -108,10 +110,12 @@ export const Titlebar = React.memo(({ onOpenKeybindings }: { onOpenKeybindings?:
           </button>
         </div>
 
-        <GlobalSearch />
+        <SearchControls showSources={pathname === '/search'}>
+          <GlobalSearch />
+        </SearchControls>
 
         {!mac && (
-          <div className="liquid-pill h-8 px-1 rounded-full flex items-center gap-0.5">
+          <div className="liquid-pill h-8 shrink-0 px-1 rounded-full flex items-center gap-0.5">
             <WinButton onClick={() => win.minimize()} label="Minimize">
               <Minus size={14} />
             </WinButton>

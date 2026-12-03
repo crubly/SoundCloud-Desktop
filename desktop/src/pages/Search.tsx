@@ -8,7 +8,6 @@ import { EntityStrip } from '../components/search/EntityStrip';
 import { BrowseCategories } from '../components/search/BrowseCategories';
 import { GenreTicker } from '../components/search/GenreTicker';
 import { ResolveCard } from '../components/search/ResolveCard';
-import { SearchControls } from '../components/search/SearchControls';
 import { type DiveSeed, useSearchWall } from '../components/search/useSearchWall';
 import {
   GENRES,
@@ -28,8 +27,7 @@ import { useSearchQueryStore } from '../stores/searchQuery';
 
 /* The Search page IS the wall — a living mosaic of covers that breathes the vibe
  * of what's on it. The query comes from the global header field (shared store),
- * so there's a single search input app-wide. This page renders the controls,
- * genre ribbon, atmosphere and the wall driven by that query. */
+ * so there's a single search input app-wide. */
 export function Search() {
   const { t } = useTranslation();
 
@@ -168,20 +166,9 @@ export function Search() {
         {isUrl ? (
           <ResolveCard url={q} onDone={() => setQ('')} />
         ) : ytMode ? (
-          <>
-            <div className="flex justify-center px-4 mb-3">
-              <SearchControls />
-            </div>
-            <YouTubeWall query={query} />
-          </>
+          <YouTubeWall query={query} />
         ) : (
           <>
-            {!dive && (
-              <div className="flex justify-center px-4 mb-3">
-                <SearchControls />
-              </div>
-            )}
-
             <div className="mb-1">
               {dive ? (
                 <div className="flex justify-center px-4">

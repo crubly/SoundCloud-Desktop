@@ -18,7 +18,7 @@ const TabButton = React.memo(
       onClick={onClick}
       aria-pressed={active}
       className={`h-8 rounded-md px-3 text-xs font-semibold transition-colors active:scale-95 cursor-pointer ${
-        active ? 'bg-white/10 text-white' : 'text-white/65 hover:text-white'
+        active ? 'text-white underline underline-offset-[6px]' : 'text-white/65 hover:text-white'
       }`}
     >
       {children}
@@ -42,10 +42,10 @@ export const LyricsHeader = React.memo(
     const { t } = useTranslation();
     return (
       <div
-        className="relative z-20 flex h-14 shrink-0 items-center justify-end border-b border-white/10 bg-[#121214] px-3 sm:px-5"
+        className="relative z-20 flex h-12 shrink-0 items-center justify-end gap-3 px-3 sm:px-5"
         data-tauri-drag-region
       >
-        <div className="absolute left-1/2 -translate-x-1/2 inline-flex items-center gap-0.5 rounded-lg bg-[#09090a] p-0.5">
+        <div className="inline-flex items-center">
           <TabButton
             active={rightPanelOpen && tab === 'lyrics'}
             onClick={() => onSelectTab('lyrics')}

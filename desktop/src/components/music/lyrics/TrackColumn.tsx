@@ -100,11 +100,9 @@ export const TrackColumn = React.memo(
     const displayTitle = useDisplayTitle(track);
     const [showFullArt, setShowFullArt] = useState<string | null>(null);
 
-    const widthClass = layout === 'side' ? 'w-full' : 'w-full max-w-[320px]';
-
     const artworkBlock = (
       <div
-        className={`relative grid aspect-square w-full place-items-center overflow-hidden rounded-xl bg-[#151517] ring-1 ring-white/10 ${layout === 'stack' ? 'max-w-[clamp(132px,46vh,320px)]' : ''}`}
+        className="relative grid aspect-square w-full place-items-center overflow-hidden rounded-xl bg-black/20 shadow-[0_12px_42px_rgba(0,0,0,0.22)]"
       >
         {artwork500 ? (
           <button
@@ -135,8 +133,8 @@ export const TrackColumn = React.memo(
 
     const infoBlock = (
       <>
-        <div className={`${widthClass} text-center space-y-1`}>
-          <div className="flex items-center justify-center gap-2 min-w-0">
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex min-w-0 items-center gap-2">
             <p className="text-lg font-semibold text-white/95 truncate">{displayTitle}</p>
             {track.access === 'preview' && (
               <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wide bg-amber-500/20 text-amber-400/90 px-1.5 py-px rounded">
@@ -152,27 +150,25 @@ export const TrackColumn = React.memo(
           </p>
         </div>
 
-        <div className={widthClass}>
+        <div>
           <ProgressSlider />
-          <div className="flex justify-center mt-1">
+          <div className="mt-1 flex">
             <ProgressTime />
           </div>
         </div>
 
-        <Controls track={track} />
-
-        {!hideTuning && (
-          <div
-            className={`${widthClass} flex flex-col gap-2 rounded-lg border border-white/[0.07] bg-[#151517] p-2.5`}
-          >
-            <div className="flex items-center gap-2">
-              <ControlVolumeBtn size="sm" />
-              <VolumeSlider className="flex-1" />
-              <VolumeLabel />
+        <Controls track={track}>
+          {!hideTuning && (
+            <div className="mt-2 flex flex-col gap-2 border-t border-white/10 px-2 pt-2">
+              <div className="flex items-center gap-2">
+                <ControlVolumeBtn size="sm" />
+                <VolumeSlider className="flex-1" />
+                <VolumeLabel />
+              </div>
+              <PlaybackRateSlider />
             </div>
-            <PlaybackRateSlider />
-          </div>
-        )}
+          )}
+        </Controls>
       </>
     );
 
@@ -180,7 +176,7 @@ export const TrackColumn = React.memo(
       return (
         <div className="flex h-full min-h-0 w-full flex-row items-center justify-center gap-[clamp(16px,4vw,48px)] overflow-y-auto overscroll-contain scrollbar-hide px-4 py-5">
           <div className="w-[min(44vw,60vh)] max-w-[620px] shrink-0">{artworkBlock}</div>
-          <div className="flex w-full max-w-[360px] min-w-0 flex-col items-center gap-[clamp(8px,1.4vh,22px)]">
+          <div className="flex w-full max-w-[360px] min-w-0 flex-col gap-3">
             {infoBlock}
           </div>
         </div>
@@ -188,9 +184,11 @@ export const TrackColumn = React.memo(
     }
 
     return (
-      <div className="flex h-full min-h-0 w-full flex-col items-center justify-center-safe gap-3 overflow-y-auto overscroll-contain scrollbar-hide px-[clamp(12px,3vw,32px)] py-4">
-        {artworkBlock}
-        {infoBlock}
+      <div className="flex h-full min-h-0 justify-center overflow-y-auto overscroll-contain scrollbar-hide">
+        <div className="my-auto flex w-full max-w-[clamp(132px,53vh,460px)] min-w-0 flex-col gap-[clamp(8px,1.6vh,18px)] px-1 py-4">
+          {artworkBlock}
+          {infoBlock}
+        </div>
       </div>
     );
   },

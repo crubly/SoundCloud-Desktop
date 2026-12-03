@@ -1,10 +1,12 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { useAuthStore } from '../stores/auth';
 import { useFavoritesStore } from '../stores/favorites';
 import type { Track } from '../stores/player';
+import { api } from './api';
 
-/* ── Local favorites — single source of truth ──────────────
- *  Likes live ONLY on-device (persisted via tauri-storage in the favorites
- *  store). There is no account/backend sync — the heart always works offline. */
+/* ── Favorites — local store + SoundCloud account sync ─────
+ *  Likes are persisted locally for instant offline UI, and synced with
+ *  SoundCloud (`/likes/tracks/:urn`) whenever a SoundCloud session is active. */
 
 /** React hook — is a track URN liked? */
 export function useLiked(urn: string): boolean {
@@ -26,8 +28,15 @@ export function setLikedTrack(track: Track, liked: boolean) {
   useFavoritesStore.getState().set(track.urn, track, liked);
 }
 
-/** Backwards-compat seed from server data — now a no-op (no server likes) */
-export function initLikedUrns(_tracks: Track[]) {}
+/** Seed local favorites from SoundCloud liked tracks without wiping local likes */
+export function initLikedUrns(tracks: Track[]) {
+  const store = useFavoritesStore.getState();
+  for (const track of tracks) {
+    if (track?.urn) {
+      store.set(track.urn, track, true);
+    }
+  }
+}
 
 /* ── Liked-tracks counter (server/account-derived, legacy) ─ */
 
@@ -40,15 +49,29 @@ export function likedTracksCount(user: UserLikeCounters | null | undefined): num
   return user?.likes_count ?? user?.public_favorites_count ?? undefined;
 }
 
-/* ── Optimistic toggle (local + TanStack Query cache) ───── */
+/* ── Optimistic toggle (local + TanStack Query + SoundCloud) ── */
 
 export function optimisticToggleLike(qc: QueryClient, track: Track, nowLiked: boolean) {
-  // Persist locally — this is the real "write"
   setLikedTrack(track, nowLiked);
 
-  // Update single track query (so `user_favorite` chips/buttons agree)
   qc.setQueryData<Track>(['track', track.urn], (old) => {
     if (!old) return old;
     return { ...old, user_favorite: nowLiked };
   });
+
+  if (!useAuthStore.getState().isAuthenticated) return;
+
+  void api(`/likes/tracks/${encodeURIComponent(track.urn)}`, {
+    method: nowLiked ? 'PUT' : 'DELETE',
+  })
+    .then(() => {
+      void qc.invalidateQueries({ queryKey: ['me', 'likes'] });
+    })
+    .catch(() => {
+      setLikedTrack(track, !nowLiked);
+      qc.setQueryData<Track>(['track', track.urn], (old) => {
+        if (!old) return old;
+        return { ...old, user_favorite: !nowLiked };
+      });
+    });
 }

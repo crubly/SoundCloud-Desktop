@@ -1,9 +1,11 @@
 import { create } from 'zustand';
-import { fetchWithAuthFallback, getSessionId } from '../lib/api';
+import { api, fetchWithAuthFallback, getSessionId } from '../lib/api';
 import { applyAuthFromServer } from '../lib/auth-session';
 import { trackedInvoke as invoke } from '../lib/diagnostics';
 import { preferredControlBase } from '../lib/host-status';
+import { initLikedUrns } from '../lib/likes';
 import { queryClient } from '../lib/query-client';
+import type { Track } from './player';
 
 interface User {
   id: number;
@@ -44,12 +46,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 
   setSession: async (token: string) => {
     await invoke('auth_set_session', { token });
-    applyAuthFromServer(token);
+    applyAuthFromServer(true);
   },
 
   loginWithSoundCloud: async () => {
     const ok = await invoke<boolean>('sc_auth_login');
     if (ok) {
+      applyAuthFromServer(true);
       await get().fetchUser();
       void queryClient.invalidateQueries();
     }
@@ -57,8 +60,11 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   },
 
   importCookies: async (input: string) => {
-    const state = await invoke<{ token: string | null }>('sc_auth_import_cookies', { input });
-    applyAuthFromServer(state.token ?? null);
+    const state = await invoke<{ authenticated: boolean; premium?: boolean }>(
+      'sc_auth_import_cookies',
+      { input },
+    );
+    applyAuthFromServer(Boolean(state.authenticated), state.premium);
     await get().fetchUser();
     void queryClient.invalidateQueries();
   },
@@ -78,6 +84,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     if (getSessionId() !== token) return;
     if (!user?.id) return;
     set({ user, isAuthenticated: true });
+    void api<{ collection?: Track[] }>('/me/likes/tracks?page=1&page_size=100')
+      .then((res) => {
+        if (res?.collection?.length) {
+          initLikedUrns(res.collection);
+        }
+      })
+      .catch(() => {});
   },
 
   renewSession: async () => {
@@ -87,6 +100,6 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 
   logout: async () => {
     await invoke('auth_logout', { apiBase: preferredControlBase() });
-    applyAuthFromServer(null);
+    applyAuthFromServer(false);
   },
 }));

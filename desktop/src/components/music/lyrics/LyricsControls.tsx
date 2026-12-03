@@ -1,3 +1,4 @@
+import * as Popover from '@radix-ui/react-popover';
 import { useQueryClient } from '@tanstack/react-query';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,8 +10,9 @@ import {
   ExternalLink,
   Heart,
   ListPlus,
-  pauseBlack18,
-  playBlack18,
+  MoreHorizontal,
+  Pause,
+  Play,
   repeat1Icon16,
   repeatIcon16,
   SkipBack,
@@ -94,7 +96,7 @@ const FullscreenOpenTrackButton = React.memo(({ track }: { track: Track }) => {
   );
 });
 
-export const Controls = React.memo(({ track }: { track: Track }) => {
+export const Controls = React.memo(({ track, children }: { track: Track; children?: React.ReactNode }) => {
   const { t } = useTranslation();
   const { isPlaying, next, repeat, shuffle, togglePlay, toggleRepeat, toggleShuffle } =
     usePlayerStore(
@@ -111,17 +113,8 @@ export const Controls = React.memo(({ track }: { track: Track }) => {
   const liked = useLiked(track.urn);
 
   return (
-    <div className="flex w-full flex-col items-center gap-1">
-      <div className="flex max-w-full flex-wrap items-center justify-center gap-1">
-        <button
-          type="button"
-          aria-label={t('player.shuffle')}
-          aria-pressed={shuffle}
-          onClick={toggleShuffle}
-          className={controlButton}
-        >
-          {shuffleIcon16}
-        </button>
+    <div className="flex w-full items-center justify-between gap-2">
+      <div className="flex items-center gap-1">
         <button
           type="button"
           aria-label={t('player.previous')}
@@ -134,9 +127,13 @@ export const Controls = React.memo(({ track }: { track: Track }) => {
           type="button"
           aria-label={isPlaying ? t('track.pause') : t('track.play')}
           onClick={togglePlay}
-          className="grid size-11 place-items-center rounded-full bg-[#f3f3f3] transition-colors hover:bg-white active:scale-95 cursor-pointer"
+          className={`${controlButton} size-10 text-white`}
         >
-          {isPlaying ? pauseBlack18 : playBlack18}
+          {isPlaying ? (
+            <Pause size={23} fill="currentColor" strokeWidth={0} />
+          ) : (
+            <Play size={23} fill="currentColor" strokeWidth={0} />
+          )}
         </button>
         <button
           type="button"
@@ -146,26 +143,53 @@ export const Controls = React.memo(({ track }: { track: Track }) => {
         >
           <SkipForward size={18} fill="currentColor" />
         </button>
-        <button
-          type="button"
-          aria-label={t('player.repeat')}
-          aria-pressed={repeat !== 'off'}
-          onClick={toggleRepeat}
-          className={controlButton}
-        >
-          {repeat === 'one' ? repeat1Icon16 : repeatIcon16}
-        </button>
       </div>
-      <div className="flex max-w-full flex-wrap items-center justify-center gap-1">
-        <AddToPlaylistDialog tracks={[track]}>
-          <button type="button" aria-label={t('playlist.addToPlaylist')} className={controlButton}>
-            <ListPlus size={17} />
+      <Popover.Root>
+        <Popover.Trigger asChild>
+          <button type="button" aria-label={t('track.showMore')} className={controlButton}>
+            <MoreHorizontal size={19} />
           </button>
-        </AddToPlaylistDialog>
-        <FullscreenLikeButton track={track} />
-        {!liked && <FullscreenDislikeButton track={track} />}
-        <FullscreenOpenTrackButton track={track} />
-      </div>
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content
+            side="top"
+            align="end"
+            sideOffset={8}
+            collisionPadding={12}
+            className="liquid-pill z-[80] w-60 rounded-xl p-2 shadow-xl"
+          >
+            <div className="flex flex-wrap items-center justify-between">
+              <button
+                type="button"
+                aria-label={t('player.shuffle')}
+                aria-pressed={shuffle}
+                onClick={toggleShuffle}
+                className={controlButton}
+              >
+                {shuffleIcon16}
+              </button>
+              <button
+                type="button"
+                aria-label={t('player.repeat')}
+                aria-pressed={repeat !== 'off'}
+                onClick={toggleRepeat}
+                className={controlButton}
+              >
+                {repeat === 'one' ? repeat1Icon16 : repeatIcon16}
+              </button>
+              <AddToPlaylistDialog tracks={[track]}>
+                <button type="button" aria-label={t('playlist.addToPlaylist')} className={controlButton}>
+                  <ListPlus size={17} />
+                </button>
+              </AddToPlaylistDialog>
+              <FullscreenLikeButton track={track} />
+              {!liked && <FullscreenDislikeButton track={track} />}
+              <FullscreenOpenTrackButton track={track} />
+            </div>
+            {children}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
     </div>
   );
 });
