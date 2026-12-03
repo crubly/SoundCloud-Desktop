@@ -349,12 +349,10 @@ impl AnonClient {
     }
 
     async fn fetch_client_id(&self) -> Result<String, String> {
-        let req = apply_sc_auth(
-            self.client
-                .get(SC_BASE_URL)
-                .header("User-Agent", SC_USER_AGENT),
-        );
-        let html = req
+        let html = self
+            .client
+            .get(SC_BASE_URL)
+            .header("User-Agent", SC_USER_AGENT)
             .send()
             .await
             .map_err(|e| format!("fetch sc home: {e}"))?

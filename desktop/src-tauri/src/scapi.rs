@@ -154,13 +154,13 @@ impl ScCatalog {
     }
 
     async fn fetch_client_id(&self) -> Result<String, String> {
-        let req = apply_auth(
-            self.client
-                .get(SC_WEB)
-                .header("User-Agent", SC_USER_AGENT)
-                .timeout(REQUEST_TIMEOUT),
-        );
-        let resp = req
+        // Fetch soundcloud.com anonymously: sending logged-in cookies can return
+        // a personalized shell or challenge without the public apiClient hydration.
+        let resp = self
+            .client
+            .get(SC_WEB)
+            .header("User-Agent", SC_USER_AGENT)
+            .timeout(REQUEST_TIMEOUT)
             .send()
             .await
             .map_err(|e| format!("fetch soundcloud.com: {e}"))?;
@@ -168,8 +168,30 @@ impl ScCatalog {
             .text()
             .await
             .map_err(|e| format!("read soundcloud.com body: {e}"))?;
-        extract_client_id_from_hydration(&html)
-            .ok_or_else(|| "Failed to extract SoundCloud client_id".to_string())
+        if let Some(id) = extract_client_id_from_hydration(&html) {
+            return Ok(id);
+        }
+        // Fallback: scan SoundCloud asset bundles for client_id:"..."
+        if let Ok(js_re) = regex::Regex::new(r#"https://a-v2\.sndcdn\.com/assets/[A-Za-z0-9_-]+\.js"#)
+            && let Ok(cid_re) = regex::Regex::new(r#"client_id\s*:\s*"([A-Za-z0-9]{32})""#)
+        {
+            for m in js_re.find_iter(&html).take(6) {
+                if let Ok(r) = self
+                    .client
+                    .get(m.as_str())
+                    .header("User-Agent", SC_USER_AGENT)
+                    .timeout(REQUEST_TIMEOUT)
+                    .send()
+                    .await
+                    && let Ok(body) = r.text().await
+                    && let Some(caps) = cid_re.captures(&body)
+                    && let Some(id) = caps.get(1)
+                {
+                    return Ok(id.as_str().to_string());
+                }
+            }
+        }
+        Err("Failed to extract SoundCloud client_id".to_string())
     }
 
     async fn get_json(&self, url: &str) -> Result<Value, String> {
