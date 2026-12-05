@@ -12,11 +12,12 @@
 //! conservative empty results / 404 instead of pinging dead hosts.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use tokio::sync::{Mutex, RwLock};
 use warp::Filter;
 
@@ -25,7 +26,147 @@ use crate::rt::AppHandle;
 
 const SC_API_V2: &str = "https://api-v2.soundcloud.com";
 const SC_WEB: &str = "https://soundcloud.com";
-const SC_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+const SC_BRIDGE_LABEL: &str = "sc-bridge";
+const SC_BRIDGE_URL: &str = "https://soundcloud.com/robots.txt";
+#[cfg(target_os = "macos")]
+const SC_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15";
+#[cfg(not(target_os = "macos"))]
+const SC_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+static BRIDGE_READY: AtomicBool = AtomicBool::new(false);
+static BRIDGE_SEQ: AtomicU64 = AtomicU64::new(1);
+static BRIDGE_PENDING: OnceLock<Mutex<HashMap<String, tokio::sync::oneshot::Sender<(u16, String)>>>> =
+    OnceLock::new();
+
+fn bridge_pending() -> &'static Mutex<HashMap<String, tokio::sync::oneshot::Sender<(u16, String)>>> {
+    BRIDGE_PENDING.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn reset_sc_bridge(app: &AppHandle) {
+    BRIDGE_READY.store(false, Ordering::Release);
+    if let Some(win) = app.get_webview_window(SC_BRIDGE_LABEL) {
+        let _ = win.clear_all_browsing_data();
+        let _ = win.close();
+    }
+}
+
+async fn ensure_sc_bridge(app: &AppHandle) -> Result<tauri::WebviewWindow, String> {
+    if let Some(win) = app.get_webview_window(SC_BRIDGE_LABEL) {
+        if !BRIDGE_READY.load(Ordering::Acquire) {
+            for _ in 0..80 {
+                if BRIDGE_READY.load(Ordering::Acquire) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        }
+        return Ok(win);
+    }
+
+    BRIDGE_READY.store(false, Ordering::Release);
+    let url: tauri::Url = SC_BRIDGE_URL.parse().map_err(|e| format!("bad url: {e}"))?;
+    let win = WebviewWindowBuilder::new(app, SC_BRIDGE_LABEL, WebviewUrl::External(url))
+        .title("sc-bridge")
+        .inner_size(320.0, 240.0)
+        .visible(false)
+        .skip_taskbar(true)
+        .focused(false)
+        .user_agent(SC_USER_AGENT)
+        .on_page_load(|_w, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                BRIDGE_READY.store(true, Ordering::Release);
+            }
+        })
+        .on_document_title_changed(|_w, title| {
+            if let Some(rest) = title.strip_prefix("__SCB:") {
+                let mut parts = rest.splitn(3, ':');
+                if let (Some(id), Some(status_str), Some(body)) =
+                    (parts.next(), parts.next(), parts.next())
+                {
+                    let status = status_str.parse::<u16>().unwrap_or(0);
+                    let id = id.to_string();
+                    let body = body.to_string();
+                    if let Ok(mut map) = bridge_pending().try_lock()
+                        && let Some(tx) = map.remove(&id)
+                    {
+                        let _ = tx.send((status, body));
+                    }
+                }
+            }
+        })
+        .build()
+        .map_err(|e| format!("bridge build: {e}"))?;
+
+    for _ in 0..100 {
+        if BRIDGE_READY.load(Ordering::Acquire) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    Ok(win)
+}
+
+async fn sc_bridge_fetch(
+    app: &AppHandle,
+    method: &str,
+    url: &str,
+    oauth_token: Option<&str>,
+    body: Option<&Value>,
+) -> Result<(u16, String), String> {
+    let win = ensure_sc_bridge(app).await?;
+    let req_id = BRIDGE_SEQ.fetch_add(1, Ordering::Relaxed).to_string();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    bridge_pending().lock().await.insert(req_id.clone(), tx);
+
+    let id_json = serde_json::to_string(&req_id).unwrap_or_default();
+    let method_json = serde_json::to_string(method).unwrap_or_default();
+    let url_json = serde_json::to_string(url).unwrap_or_default();
+    let token_json = serde_json::to_string(&oauth_token).unwrap_or_else(|_| "null".into());
+    let body_json = match body {
+        Some(v) => serde_json::to_string(&serde_json::to_string(v).unwrap_or_default())
+            .unwrap_or_else(|_| "null".into()),
+        None => "null".into(),
+    };
+
+    let script = format!(
+        r#"(async () => {{
+  const id = {id_json};
+  const method = {method_json};
+  const url = {url_json};
+  const token = {token_json};
+  const rawBody = {body_json};
+  try {{
+    const headers = {{ "Accept": "application/json, text/javascript, */*; q=0.01" }};
+    if (token) headers["Authorization"] = "OAuth " + token;
+    if (rawBody !== null) headers["Content-Type"] = "application/json";
+    const res = await fetch(url, {{
+      method,
+      headers,
+      credentials: "include",
+      body: rawBody !== null ? rawBody : undefined
+    }});
+    const txt = await res.text();
+    document.title = "__SCB:" + id + ":" + res.status + ":" + txt.slice(0, 4096);
+  }} catch (e) {{
+    document.title = "__SCB:" + id + ":0:" + String(e);
+  }}
+}})();"#,
+    );
+
+    if let Err(e) = win.eval(&script) {
+        bridge_pending().lock().await.remove(&req_id);
+        return Err(format!("bridge eval: {e}"));
+    }
+
+    match tokio::time::timeout(Duration::from_secs(15), rx).await {
+        Ok(Ok(res)) => Ok(res),
+        Ok(Err(_)) => Err("bridge channel closed".into()),
+        Err(_) => {
+            bridge_pending().lock().await.remove(&req_id);
+            Err("bridge timeout".into())
+        }
+    }
+}
 
 /// Open lyrics source — no key, CORS-open, returns LRC + plain text.
 /// Matches the app's `BackendLyricsResponse` shape 1:1.
@@ -264,11 +405,34 @@ impl ScCatalog {
                 .timeout(REQUEST_TIMEOUT),
         );
         req = match body {
-            Some(v) => req.header("Content-Type", "application/json").json(&v),
+            Some(ref v) => req.header("Content-Type", "application/json").json(v),
             None => req.header("Content-Length", "0"),
         };
         let resp = req.send().await.map_err(|e| format!("request: {e}"))?;
         let status = resp.status();
+        if status.as_u16() == 403
+            && let Some(app) = self.app_handle.get()
+        {
+            let oauth_token = AUTH
+                .read()
+                .ok()
+                .and_then(|g| g.as_ref().and_then(|a| a.oauth_token.clone()));
+            let (b_status, b_text) = sc_bridge_fetch(
+                app,
+                method.as_str(),
+                &url,
+                oauth_token.as_deref(),
+                body.as_ref(),
+            )
+            .await?;
+            if (200..300).contains(&b_status) {
+                if b_text.trim().is_empty() {
+                    return Ok(json!({ "ok": true }));
+                }
+                return Ok(serde_json::from_str(&b_text).unwrap_or_else(|_| json!({ "ok": true })));
+            }
+            return Err(format!("HTTP {b_status}"));
+        }
         if !status.is_success() {
             return Err(format!("HTTP {status}"));
         }

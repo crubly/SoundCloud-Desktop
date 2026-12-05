@@ -653,6 +653,7 @@ pub async fn auth_logout(
         let _ = win.clear_all_browsing_data();
         let _ = win.close();
     }
+    crate::scapi::reset_sc_bridge(&app);
     Ok(())
 }
 
