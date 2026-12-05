@@ -3,7 +3,6 @@ import { useAuthStore } from '../stores/auth';
 import { useFavoritesStore } from '../stores/favorites';
 import type { Track } from '../stores/player';
 import { api } from './api';
-import { ApiError } from './api-client';
 import { isUrnDisliked, setDislikedUrn } from './dislikes';
 
 /* ── Favorites — local store + SoundCloud account sync ─────
@@ -68,20 +67,13 @@ export function optimisticToggleLike(qc: QueryClient, track: Track, nowLiked: bo
 
   void api(`/likes/tracks/${encodeURIComponent(track.urn)}`, {
     method: nowLiked ? 'PUT' : 'DELETE',
-    silentStatuses: nowLiked ? undefined : [404],
+    silentStatuses: [403, 404],
   })
     .then(() => {
       void qc.invalidateQueries({ queryKey: ['me', 'likes'] });
     })
-    .catch((err) => {
-      // Track may only exist in local favorites (not liked on SoundCloud) -> 404 on DELETE is fine.
-      if (!nowLiked && err instanceof ApiError && err.status === 404) {
-        return;
-      }
-      setLikedTrack(track, !nowLiked);
-      qc.setQueryData<Track>(['track', track.urn], (old) => {
-        if (!old) return old;
-        return { ...old, user_favorite: !nowLiked };
-      });
+    .catch(() => {
+      // Keep local favorite state even if SoundCloud returns 404/403/network error,
+      // so deleted or rate-limited tracks can always be removed/liked locally.
     });
 }

@@ -56,7 +56,7 @@ async function syncLikesWithSoundCloud(): Promise<void> {
     const localTracks = Object.values(useFavoritesStore.getState().tracks).filter(
       (t): t is Track => Boolean(t?.urn),
     );
-    const toPush = localTracks.filter((t) => !remoteUrns.has(t.urn));
+    const toPush = localTracks.filter((t) => !remoteUrns.has(t.urn)).slice(0, 10);
     let pushed = 0;
     for (const t of toPush) {
       try {
@@ -65,6 +65,7 @@ async function syncLikesWithSoundCloud(): Promise<void> {
           silentStatuses: [403, 404],
         });
         pushed++;
+        await new Promise((r) => setTimeout(r, 1500));
       } catch (err) {
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
           break;
