@@ -89,6 +89,7 @@ pub struct ScCatalog {
     cooldown_until: std::sync::atomic::AtomicU64,
     app_handle: OnceLock<AppHandle>,
     playlist_cache: Mutex<HashMap<String, (Instant, Value)>>,
+    likes_cursors: Mutex<HashMap<String, String>>,
 }
 
 impl ScCatalog {
@@ -102,6 +103,7 @@ impl ScCatalog {
             cooldown_until: std::sync::atomic::AtomicU64::new(0),
             app_handle: OnceLock::new(),
             playlist_cache: Mutex::new(HashMap::new()),
+            likes_cursors: Mutex::new(HashMap::new()),
         }
     }
 
@@ -1111,17 +1113,14 @@ async fn route_catalog(
                 return Ok(empty_page(page, size));
             }
             let me_id = c.me_id().await?;
-            let offset = ((page - 1) * size).to_string();
-            let mut v = c
-                .get(
-                    &format!("/users/{me_id}/playlist_likes"),
-                    &[
-                        ("limit", size.to_string()),
-                        ("offset", offset),
-                        ("linked_partitioning", "true".into()),
-                    ],
-                )
-                .await?;
+            let mut v = fetch_cursor_page(
+                c,
+                &format!("pl:{me_id}"),
+                &format!("/users/{me_id}/playlist_likes"),
+                page,
+                size,
+            )
+            .await?;
             unwrap_collection_field(&mut v, "playlist");
             Ok(wrap_page(v, page, size))
         }
@@ -1130,17 +1129,14 @@ async fn route_catalog(
                 return Ok(empty_page(page, size));
             }
             let me_id = c.me_id().await?;
-            let offset = ((page - 1) * size).to_string();
-            let mut v = c
-                .get(
-                    &format!("/users/{me_id}/track_likes"),
-                    &[
-                        ("limit", size.to_string()),
-                        ("offset", offset),
-                        ("linked_partitioning", "true".into()),
-                    ],
-                )
-                .await?;
+            let mut v = fetch_cursor_page(
+                c,
+                &format!("tr:{me_id}"),
+                &format!("/users/{me_id}/track_likes"),
+                page,
+                size,
+            )
+            .await?;
             unwrap_collection_field(&mut v, "track");
             Ok(wrap_page(v, page, size))
         }
@@ -1231,6 +1227,39 @@ fn reply_for(result: Result<Value, String>) -> ScReply {
             }
         }
     }
+}
+
+async fn fetch_cursor_page(
+    c: &ScCatalog,
+    scope: &str,
+    path: &str,
+    page: usize,
+    size: usize,
+) -> Result<Value, String> {
+    let mut params = vec![
+        ("limit", size.to_string()),
+        ("linked_partitioning", "1".into()),
+    ];
+    if page > 1 {
+        let key = format!("{scope}:{page}");
+        let cursor = c.likes_cursors.lock().await.get(&key).cloned();
+        match cursor {
+            Some(offset) => params.push(("offset", offset)),
+            None => return Ok(json!({ "collection": [], "next_href": null })),
+        }
+    }
+    let v = c.get(path, &params).await?;
+    if let Some(next_href) = v.get("next_href").and_then(Value::as_str)
+        && let Ok(parsed) = url::Url::parse(next_href)
+        && let Some((_, offset_val)) = parsed.query_pairs().find(|(k, _)| k == "offset")
+    {
+        let next_key = format!("{scope}:{}", page + 1);
+        c.likes_cursors
+            .lock()
+            .await
+            .insert(next_key, offset_val.into_owned());
+    }
+    Ok(v)
 }
 
 fn unwrap_collection_field(v: &mut Value, field: &str) {

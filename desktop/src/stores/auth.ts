@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { api, fetchWithAuthFallback, getSessionId } from '../lib/api';
+import { ApiError } from '../lib/api-client';
 import { applyAuthFromServer } from '../lib/auth-session';
 import { trackedInvoke as invoke } from '../lib/diagnostics';
 import { preferredControlBase } from '../lib/host-status';
@@ -55,7 +56,7 @@ async function syncLikesWithSoundCloud(): Promise<void> {
     const localTracks = Object.values(useFavoritesStore.getState().tracks).filter(
       (t): t is Track => Boolean(t?.urn),
     );
-    const toPush = localTracks.filter((t) => !remoteUrns.has(t.urn)).slice(0, 50);
+    const toPush = localTracks.filter((t) => !remoteUrns.has(t.urn));
     let pushed = 0;
     for (const t of toPush) {
       try {
@@ -64,8 +65,10 @@ async function syncLikesWithSoundCloud(): Promise<void> {
           silentStatuses: [403, 404],
         });
         pushed++;
-      } catch {
-        break;
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          break;
+        }
       }
     }
     if (pushed > 0 || remote.length > 0) {

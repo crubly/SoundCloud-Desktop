@@ -16,8 +16,8 @@ import {
   useTrackComments,
   useTrackFavoriters,
 } from '../lib/hooks';
-import { ChevronLeft, Loader2 } from '../lib/icons';
-import { setLikedUrn } from '../lib/likes';
+import { ChevronLeft, Loader2, Star } from '../lib/icons';
+import { setLikedUrn, useLiked } from '../lib/likes';
 import { useScdMeta } from '../lib/scdMeta';
 import { useAuthStore } from '../stores/auth';
 import { type Track, usePlayerStore } from '../stores/player';
@@ -78,6 +78,7 @@ export const TrackPage = React.memo(function TrackPage() {
   );
 
   const myUrn = useAuthStore((s) => s.user?.urn);
+  const likedMissing = useLiked(urn ?? '');
 
   useEffect(() => {
     if (track?.user_favorite && track.urn) setLikedUrn(track.urn, true);
@@ -125,18 +126,41 @@ export const TrackPage = React.memo(function TrackPage() {
         <div className="relative z-10 flex flex-col items-center gap-4 text-center px-6">
           <Loader2 size={22} className="text-white/45" />
           <p className="text-white/40 text-sm">{t('track.loadError')}</p>
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            className="inline-flex items-center gap-1.5 h-9 pl-2.5 pr-4 rounded-full text-[12px] text-white/70 hover:text-white transition-colors cursor-pointer"
-            style={{
-              background: 'rgba(255,255,255,0.05)',
-              border: '0.5px solid rgba(255,255,255,0.1)',
-            }}
-          >
-            <ChevronLeft size={14} />
-            {t('search.back')}
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              className="inline-flex items-center gap-1.5 h-9 pl-2.5 pr-4 rounded-full text-[12px] text-white/70 hover:text-white transition-colors cursor-pointer"
+              style={{
+                background: 'rgba(255,255,255,0.05)',
+                border: '0.5px solid rgba(255,255,255,0.1)',
+              }}
+            >
+              <ChevronLeft size={14} />
+              {t('search.back')}
+            </button>
+            {urn && likedMissing && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLikedUrn(urn, false);
+                  void api(`/likes/tracks/${encodeURIComponent(urn)}`, {
+                    method: 'DELETE',
+                    silentStatuses: [404],
+                  }).catch(() => {});
+                  navigate(-1);
+                }}
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full text-[12px] font-medium text-red-300 hover:text-red-200 transition-colors cursor-pointer"
+                style={{
+                  background: 'rgba(239,68,68,0.12)',
+                  border: '0.5px solid rgba(239,68,68,0.28)',
+                }}
+              >
+                <Star size={13} fill="currentColor" />
+                {t('track.unlike', 'Remove from Favorites')}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );
