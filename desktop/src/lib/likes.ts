@@ -3,6 +3,7 @@ import { useAuthStore } from '../stores/auth';
 import { useFavoritesStore } from '../stores/favorites';
 import type { Track } from '../stores/player';
 import { api } from './api';
+import { isUrnDisliked, setDislikedUrn } from './dislikes';
 
 /* ── Favorites — local store + SoundCloud account sync ─────
  *  Likes are persisted locally for instant offline UI, and synced with
@@ -53,6 +54,9 @@ export function likedTracksCount(user: UserLikeCounters | null | undefined): num
 
 export function optimisticToggleLike(qc: QueryClient, track: Track, nowLiked: boolean) {
   setLikedTrack(track, nowLiked);
+  if (nowLiked && isUrnDisliked(track.urn)) {
+    setDislikedUrn(track.urn, false);
+  }
 
   qc.setQueryData<Track>(['track', track.urn], (old) => {
     if (!old) return old;

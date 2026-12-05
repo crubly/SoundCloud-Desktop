@@ -40,7 +40,57 @@ interface AuthState {
   logout: () => Promise<void>;
 }
 
+const LIKES_SYNC_INTERVAL_MS = 60 * 60 * 1000;
 let syncedLikesForUserId: number | null = null;
+let likesSyncTimer: ReturnType<typeof setInterval> | null = null;
+
+async function syncLikesWithSoundCloud(): Promise<void> {
+  try {
+    const res = await api<{ collection?: Track[] }>('/me/likes/tracks?page=1&page_size=100');
+    const remote = res?.collection ?? [];
+    const remoteUrns = new Set(remote.map((t) => t.urn).filter(Boolean));
+    if (remote.length) {
+      initLikedUrns(remote);
+    }
+    const localTracks = Object.values(useFavoritesStore.getState().tracks).filter(
+      (t): t is Track => Boolean(t?.urn),
+    );
+    const toPush = localTracks.filter((t) => !remoteUrns.has(t.urn)).slice(0, 50);
+    let pushed = 0;
+    for (const t of toPush) {
+      try {
+        await api(`/likes/tracks/${encodeURIComponent(t.urn)}`, {
+          method: 'PUT',
+          silentStatuses: [403, 404],
+        });
+        pushed++;
+      } catch {
+        break;
+      }
+    }
+    if (pushed > 0 || remote.length > 0) {
+      void queryClient.invalidateQueries({ queryKey: ['me', 'likes'] });
+    }
+  } catch {
+    // ignore transient network errors; hourly timer will retry
+  }
+}
+
+function startHourlyLikesSync(): void {
+  if (likesSyncTimer !== null) return;
+  likesSyncTimer = setInterval(() => {
+    if (useAuthStore.getState().isAuthenticated) {
+      void syncLikesWithSoundCloud();
+    }
+  }, LIKES_SYNC_INTERVAL_MS);
+}
+
+function stopHourlyLikesSync(): void {
+  if (likesSyncTimer !== null) {
+    clearInterval(likesSyncTimer);
+    likesSyncTimer = null;
+  }
+}
 
 export const useAuthStore = create<AuthState>()((set, get) => ({
   isAuthenticated: false,
@@ -87,37 +137,10 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     if (getSessionId() !== token) return;
     if (!user?.id) return;
     set({ user, isAuthenticated: true });
+    startHourlyLikesSync();
     if (syncedLikesForUserId === user.id) return;
     syncedLikesForUserId = user.id;
-    void api<{ collection?: Track[] }>('/me/likes/tracks?page=1&page_size=100')
-      .then(async (res) => {
-        const remote = res?.collection ?? [];
-        const remoteUrns = new Set(remote.map((t) => t.urn).filter(Boolean));
-        if (remote.length) {
-          initLikedUrns(remote);
-        }
-        const localTracks = Object.values(useFavoritesStore.getState().tracks).filter(
-          (t): t is Track => Boolean(t?.urn),
-        );
-        const toPush = localTracks.filter((t) => !remoteUrns.has(t.urn)).slice(0, 50);
-        let pushed = 0;
-        for (const t of toPush) {
-          try {
-            await api(`/likes/tracks/${encodeURIComponent(t.urn)}`, {
-              method: 'PUT',
-              silentStatuses: [403, 404],
-            });
-            pushed++;
-          } catch {
-            // Stop syncing on first error (e.g. 403) instead of spamming 50 requests.
-            break;
-          }
-        }
-        if (pushed > 0) {
-          void queryClient.invalidateQueries({ queryKey: ['me', 'likes'] });
-        }
-      })
-      .catch(() => {});
+    void syncLikesWithSoundCloud();
   },
 
   renewSession: async () => {
@@ -127,6 +150,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 
   logout: async () => {
     syncedLikesForUserId = null;
+    stopHourlyLikesSync();
     await invoke('auth_logout', { apiBase: preferredControlBase() });
     applyAuthFromServer(false);
   },

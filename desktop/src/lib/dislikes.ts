@@ -5,6 +5,7 @@ import type { Track } from '../stores/player';
 import { usePlayerStore } from '../stores/player';
 import { api } from './api';
 import { recordEvent } from './events';
+import { isUrnLiked, optimisticToggleLike } from './likes';
 import { tauriStorage } from './tauri-storage';
 
 /* ── Local dislikes — single source of truth ────────────────
@@ -119,7 +120,12 @@ export async function toggleDislike(
   nowDisliked: boolean,
 ): Promise<void> {
   setDislikedUrn(track.urn, nowDisliked);
-  if (nowDisliked) recordEvent('dislike', track.urn);
+  if (nowDisliked) {
+    recordEvent('dislike', track.urn);
+    if (isUrnLiked(track.urn)) {
+      optimisticToggleLike(qc, track, false);
+    }
+  }
 
   try {
     if (nowDisliked) {
