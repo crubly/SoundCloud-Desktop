@@ -549,37 +549,67 @@ select,
   border-radius: 8px;
 }
 
-/* ── Feed animations ──────────────────────────────────────── */
-@keyframes fadeInUp {
+/* ── Feed & Page animations with blur ─────────────────────── */
+@keyframes pageBlurEnter {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    filter: blur(10px);
+    transform: translateY(8px) scale(0.994);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    filter: blur(0px);
+    transform: translateY(0) scale(1);
+  }
+}
+
+.page-blur-enter {
+  animation: pageBlurEnter 0.42s var(--ease-apple) both;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(10px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateY(0) scale(1);
   }
 }
 
 .animate-fade-in-up {
-  animation: fadeInUp 0.5s var(--ease-apple) both;
+  animation: fadeInUp 0.48s var(--ease-apple) both;
 }
 
 /* Fullscreen lyrics */
 @keyframes lyricsPanelFade {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+    filter: blur(16px);
+    transform: scale(1.02);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: scale(1);
+  }
 }
 
 .lyrics-panel-enter {
-  animation: lyricsPanelFade 180ms ease-out both;
+  animation: lyricsPanelFade 320ms var(--ease-apple) both;
 }
 
 .lyrics-panel-exit {
-  animation: lyricsPanelFade 260ms ease-out reverse both;
+  animation: lyricsPanelFade 260ms var(--ease-apple) reverse both;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .page-blur-enter,
+  .animate-fade-in-up,
+  .animate-zoom-in,
   .lyrics-screen.lyrics-panel-enter,
   .lyrics-screen.lyrics-panel-exit {
     animation: none;
@@ -613,51 +643,59 @@ select,
 @keyframes dialogOverlayIn {
   from {
     opacity: 0;
+    backdrop-filter: blur(0px);
   }
   to {
     opacity: 1;
+    backdrop-filter: blur(12px);
   }
 }
 @keyframes dialogOverlayOut {
   from {
     opacity: 1;
+    backdrop-filter: blur(12px);
   }
   to {
     opacity: 0;
+    backdrop-filter: blur(0px);
   }
 }
 @keyframes dialogContentIn {
   from {
     opacity: 0;
+    filter: blur(10px);
     transform: translate(-50%, -48%) scale(0.96);
   }
   to {
     opacity: 1;
+    filter: blur(0px);
     transform: translate(-50%, -50%) scale(1);
   }
 }
 @keyframes dialogContentOut {
   from {
     opacity: 1;
+    filter: blur(0px);
     transform: translate(-50%, -50%) scale(1);
   }
   to {
     opacity: 0;
+    filter: blur(8px);
     transform: translate(-50%, -48%) scale(0.96);
   }
 }
 
 .dialog-overlay[data-state="open"] {
-  animation: dialogOverlayIn 0.2s var(--ease-apple) forwards;
+  animation: dialogOverlayIn 0.28s var(--ease-apple) forwards;
 }
 .dialog-overlay[data-state="closed"] {
-  animation: dialogOverlayOut 0.15s var(--ease-apple) forwards;
+  animation: dialogOverlayOut 0.2s var(--ease-apple) forwards;
 }
 .dialog-content[data-state="open"] {
-  animation: dialogContentIn 0.25s var(--ease-apple) forwards;
+  animation: dialogContentIn 0.34s var(--ease-apple) forwards;
 }
 .dialog-content[data-state="closed"] {
-  animation: dialogContentOut 0.15s var(--ease-apple) forwards;
+  animation: dialogContentOut 0.2s var(--ease-apple) forwards;
 }
 
 /* ── Custom modal shell (components/ui/Modal.tsx) — JS-toggled transitions ──
@@ -860,10 +898,12 @@ button.lyric-line:focus-visible {
 @keyframes zoomIn {
   from {
     opacity: 0;
+    filter: blur(12px);
     transform: scale(0.95);
   }
   to {
     opacity: 1;
+    filter: blur(0px);
     transform: scale(1);
   }
 }

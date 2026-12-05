@@ -1,23 +1,13 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import React from 'react';
-import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Fullscreen,
-  Minus,
-  MoreHorizontal,
-  Square,
-  X,
-} from '../../lib/icons';
+import { ChevronLeft, ChevronRight, Minus, Square, X } from '../../lib/icons';
 import { isMac } from '../../lib/platform';
-import { toggleWindowFullscreen } from '../../lib/window';
 import { SearchControls } from '../search/SearchControls';
 import { GlobalSearch } from './GlobalSearch';
 
 const pillBtnCls =
-  'w-7 h-7 rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer disabled:opacity-25 disabled:cursor-default text-white/65 hover:text-white hover:bg-white/[0.1] active:scale-90';
+  'w-7 h-7 rounded-full flex items-center justify-center transition-all duration-200 cursor-pointer disabled:opacity-25 disabled:cursor-default text-white/65 hover:text-white hover:bg-white/[0.1] active:scale-90';
 
 const NavButtons = React.memo(() => {
   const navigate = useNavigate();
@@ -59,7 +49,7 @@ const WinButton = ({
     aria-label={label}
     title={label}
     onClick={onClick}
-    className={`w-8 h-7 rounded-full flex items-center justify-center text-white/55 transition-all duration-150 cursor-pointer ${
+    className={`w-8 h-7 rounded-full flex items-center justify-center text-white/55 transition-all duration-200 cursor-pointer ${
       danger ? 'hover:text-white hover:bg-red-500/80' : 'hover:text-white hover:bg-white/[0.1]'
     }`}
   >
@@ -67,8 +57,7 @@ const WinButton = ({
   </button>
 );
 
-export const Titlebar = React.memo(({ onOpenKeybindings }: { onOpenKeybindings?: () => void }) => {
-  const { t } = useTranslation();
+export const Titlebar = React.memo(() => {
   const win = getCurrentWindow();
   const mac = isMac();
   const { pathname } = useLocation();
@@ -86,30 +75,8 @@ export const Titlebar = React.memo(({ onOpenKeybindings }: { onOpenKeybindings?:
         <NavButtons />
       </div>
 
-      {/* RIGHT: Floating Action Pill [••• | Fullscreen] + Search Pill + Windows Controls Pill */}
+      {/* RIGHT: Search Pill + Windows Controls Pill */}
       <div className="relative z-10 flex min-w-0 items-center gap-2 pointer-events-auto">
-        <div className="liquid-pill h-8 shrink-0 px-1.5 rounded-full flex items-center gap-0.5">
-          {onOpenKeybindings && (
-            <button
-              type="button"
-              onClick={onOpenKeybindings}
-              title={t('kb.title')}
-              className={pillBtnCls}
-            >
-              <MoreHorizontal size={15} />
-            </button>
-          )}
-          <div className="w-px h-3.5 bg-white/[0.1]" />
-          <button
-            type="button"
-            onClick={() => void toggleWindowFullscreen()}
-            title={t('kb.fullscreen')}
-            className={pillBtnCls}
-          >
-            <Fullscreen size={13} />
-          </button>
-        </div>
-
         <SearchControls showSources={pathname === '/search'}>
           <GlobalSearch />
         </SearchControls>

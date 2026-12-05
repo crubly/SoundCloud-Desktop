@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { useShallow } from 'zustand/shallow';
 import { getCurrentTime, getDuration, handlePrev, seek } from '../../lib/audio';
 import { getWallpaperUrl } from '../../lib/cache';
@@ -174,7 +174,14 @@ const CustomBackground = React.memo(() => {
   );
 });
 
-const StableOutlet = React.memo(() => <Outlet />);
+const StableOutlet = React.memo(() => {
+  const { pathname } = useLocation();
+  return (
+    <div key={pathname} className="page-blur-enter min-h-full">
+      <Outlet />
+    </div>
+  );
+});
 
 /* ── Helpers ───────────────────────────────────────────────── */
 
@@ -371,7 +378,7 @@ export const AppShell = React.memo(() => {
       <div className="flex flex-1 min-w-0 min-h-0 relative z-10" style={{ isolation: 'isolate' }}>
         <Sidebar />
         <div className="flex-1 flex flex-col min-w-0 min-h-0 relative main-canvas">
-          <Titlebar onOpenKeybindings={() => setKbOpen(true)} />
+          <Titlebar />
           {/* pb clears the floating now-playing dock, which overlays (doesn't push) content */}
           <main ref={mainRef} className="flex-1 overflow-y-auto overflow-x-hidden pt-14 pb-[124px]">
             <StableOutlet />

@@ -24,7 +24,7 @@ export function Settings() {
           <h1 className="text-[32px] font-bold tracking-tight leading-none text-white mb-7">
             {t(category.labelKey)}
           </h1>
-          <div key={active} className="space-y-5">
+          <div key={active} className="space-y-5 page-blur-enter">
             <Body />
           </div>
         </div>
