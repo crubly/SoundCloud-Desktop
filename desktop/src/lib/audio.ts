@@ -64,13 +64,8 @@ const API_PREVIEW_DURATION_MS = 30_000;
 // clear from the previous track cannot arrive after the new track's saved loop.
 let abLoopSyncChain: Promise<void> = Promise.resolve();
 
-function hasNextQueuedTrack(state: ReturnType<typeof usePlayerStore.getState>): boolean {
-  return state.queueIndex + 1 < state.queue.length;
-}
-
 function syncAbLoop(state = usePlayerStore.getState()): Promise<void> {
-  // When there is a track up next, leave B to the tick listener so it can advance the queue.
-  const ab = hasNextQueuedTrack(state) ? null : state.abLoop;
+  const ab = state.abLoop;
   const bounds = ab?.b != null ? { a: ab.a, b: ab.b } : null;
   const next = abLoopSyncChain.then(async () => {
     try {
@@ -598,10 +593,6 @@ function handleTrackEnd() {
   // A-B loop whose end sits at (or within a tick of) the track end: the Rust-side
   // loop can't catch it before the sink drains, so restart the segment from A here.
   if (state.abLoop?.b != null && state.currentTrack) {
-    if (hasNextQueuedTrack(state)) {
-      advanceQueue();
-      return;
-    }
     const track = state.currentTrack;
     const a = state.abLoop.a;
     // loadTrack bumps loadGen synchronously; capture it so that if the user switches
@@ -640,10 +631,6 @@ listen<number>('audio:tick', (event) => {
   const state = usePlayerStore.getState();
   if (hasTrack && state.isPlaying && state.currentTrack && state.currentTrack.urn === currentUrn) {
     if (!recordedCurrentTrack && cachedTime > 0) recordPlaybackStart(state.currentTrack);
-    if (state.abLoop?.b != null && cachedTime >= state.abLoop.b && hasNextQueuedTrack(state)) {
-      advanceQueue();
-      return;
-    }
   }
   notifyPlaybackTime();
   notify();
@@ -768,10 +755,7 @@ usePlayerStore.subscribe((state, prev) => {
     invoke('audio_set_playback_rate', { rate: getEffectivePlaybackRate() }).catch(console.error);
   }
 
-  if (
-    state.abLoop !== prev.abLoop ||
-    (state.abLoop?.b != null && hasNextQueuedTrack(state) !== hasNextQueuedTrack(prev))
-  ) {
+  if (state.abLoop !== prev.abLoop) {
     void syncAbLoop(state);
   }
 });

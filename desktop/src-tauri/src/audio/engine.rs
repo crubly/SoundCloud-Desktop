@@ -373,6 +373,10 @@ pub fn seek(position: f64, state: State<'_, AudioState>) -> Result<(), String> {
 /// take effect (the manual slider, the A-B loop snap-back in tick.rs) must route
 /// through here. Takes `&AudioState` so the tick thread can call it without `State`.
 pub fn seek_to(state: &AudioState, position: f64) -> Result<(), String> {
+    // Suppress spurious `audio:ended` from tick.rs while seeking / recreating the sink.
+    state
+        .suppress_ended_until_ms
+        .store(now_ms() + 800, Ordering::Relaxed);
     // `position` is in source seconds (the timeline the whole app uses). rodio's
     // try_seek operates in output time = source/rate on a speed-applied player, so
     // convert before handing it the target.
@@ -391,11 +395,13 @@ pub fn seek_to(state: &AudioState, position: f64) -> Result<(), String> {
     if position > 0.0 {
         let player = state.player.lock().unwrap();
         if let Some(ref player) = *player
-            && player.try_seek(target).is_ok() {
-                state.ended_notified.store(false, Ordering::Relaxed);
-                set_pos_anchor(state, position, output_target);
-                return Ok(());
-            }
+            && player.try_seek(target).is_ok()
+            && !player.empty()
+        {
+            state.ended_notified.store(false, Ordering::Relaxed);
+            set_pos_anchor(state, position, output_target);
+            return Ok(());
+        }
     }
 
     let bytes = state.source_bytes.lock().unwrap().clone();
