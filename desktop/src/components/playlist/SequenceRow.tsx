@@ -55,12 +55,12 @@ function RowBody({
         <LikeButton track={track} />
       </div>
 
-      {/* 2. Song column: 42×42 rounded-[8px] cover art + Title + badges */}
+      {/* 2. Song column: 42×42 rounded-[14px] cover art + Title + badges */}
       <div className="flex items-center gap-3.5 min-w-0 pr-2">
         <div
           onClick={togglePlay}
           onMouseEnter={() => preloadTrack(track.urn)}
-          className="relative w-[42px] h-[42px] rounded-[8px] overflow-hidden shrink-0 bg-white/[0.05] ring-1 ring-white/[0.1] shadow-sm cursor-pointer"
+          className="relative w-[42px] h-[42px] rounded-[14px] overflow-hidden shrink-0 bg-white/[0.05] ring-1 ring-white/[0.1] shadow-sm cursor-pointer"
         >
           {cover ? (
             <img

@@ -102,7 +102,7 @@ export const HomePlaylists = memo(function HomePlaylists({
       <section aria-hidden className="space-y-8 animate-pulse">
         <div className="flex gap-4 overflow-hidden">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="w-[250px] h-[332px] shrink-0 rounded-[18px] bg-white/[0.05]" />
+            <div key={i} className="w-[250px] h-[332px] shrink-0 rounded-[14px] bg-white/[0.05]" />
           ))}
         </div>
       </section>
@@ -124,7 +124,7 @@ export const HomePlaylists = memo(function HomePlaylists({
               armLikesContinuation();
               playStation(likedTracks.length > 0 ? likedTracks : pool, true);
             }}
-            className="group/pick relative w-[250px] h-[332px] shrink-0 rounded-[18px] overflow-hidden cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.12] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015]"
+            className="group/pick relative w-[250px] h-[332px] shrink-0 rounded-[14px] overflow-hidden cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.12] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015]"
           >
             <StationPrismSvg variant="crimson" />
             <BrandMark />
@@ -148,7 +148,7 @@ export const HomePlaylists = memo(function HomePlaylists({
           {featuredTrack && (
             <div
               onClick={() => play(featuredTrack, pool)}
-              className="group/pick relative w-[250px] h-[332px] shrink-0 rounded-[18px] overflow-hidden cursor-pointer select-none bg-[#141418] shadow-[0_14px_34px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.1] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015]"
+              className="group/pick relative w-[250px] h-[332px] shrink-0 rounded-[14px] overflow-hidden cursor-pointer select-none bg-[#141418] shadow-[0_14px_34px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.1] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015]"
             >
               {art(featuredTrack.artwork_url, 't500x500') ? (
                 <img
@@ -186,7 +186,7 @@ export const HomePlaylists = memo(function HomePlaylists({
           {collageTracks.length > 0 && (
             <div
               onClick={() => playStation(collageTracks, false)}
-              className="group/pick relative w-[250px] h-[332px] shrink-0 rounded-[18px] overflow-hidden cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.12] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015]"
+              className="group/pick relative w-[250px] h-[332px] shrink-0 rounded-[14px] overflow-hidden cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.12] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015]"
               style={{
                 background: 'linear-gradient(180deg, #3c3c40 0%, #525258 60%, #64646c 100%)',
               }}
@@ -265,7 +265,7 @@ export const HomePlaylists = memo(function HomePlaylists({
           {/* Card 4: Discovery Station ("Made for You — Discovery Station") */}
           <div
             onClick={() => playStation(week.length > 0 ? week : pool, true)}
-            className="group/pick relative w-[250px] h-[332px] shrink-0 rounded-[18px] overflow-hidden cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.12] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015]"
+            className="group/pick relative w-[250px] h-[332px] shrink-0 rounded-[14px] overflow-hidden cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.12] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015]"
           >
             <StationPrismSvg variant="cobalt" />
             <BrandMark />
@@ -291,7 +291,7 @@ export const HomePlaylists = memo(function HomePlaylists({
               <div
                 key={tr.urn}
                 onClick={() => play(tr, pool)}
-                className="group/pick relative w-[250px] h-[332px] shrink-0 rounded-[18px] overflow-hidden cursor-pointer select-none bg-[#141418] shadow-[0_14px_34px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.1] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015]"
+                className="group/pick relative w-[250px] h-[332px] shrink-0 rounded-[14px] overflow-hidden cursor-pointer select-none bg-[#141418] shadow-[0_14px_34px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.1] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015]"
               >
                 {cover ? (
                   <img

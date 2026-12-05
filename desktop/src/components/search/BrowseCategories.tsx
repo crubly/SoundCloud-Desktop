@@ -33,7 +33,7 @@ export const BrowseCategories = memo(function BrowseCategories({
               key={g.key}
               type="button"
               onClick={() => onSelect(g.key)}
-              className="relative h-[88px] rounded-[10px] overflow-hidden text-left p-3 flex items-end cursor-pointer transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98]"
+              className="relative h-[88px] rounded-[14px] overflow-hidden text-left p-3 flex items-end cursor-pointer transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98]"
               style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}
             >
               <span className="text-[14px] font-bold text-white drop-shadow">{g.label}</span>

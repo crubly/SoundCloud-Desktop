@@ -70,7 +70,7 @@ export const EstuaryDeck = React.memo(function EstuaryDeck({
 
   return (
     <section
-      className="relative overflow-hidden rounded-[20px] border border-white/[0.1] shadow-[0_24px_60px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]"
+      className="relative overflow-hidden rounded-[14px] border border-white/[0.1] shadow-[0_24px_60px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.08)]"
       style={{
         background:
           b > 0
@@ -147,7 +147,7 @@ export const EstuaryDeck = React.memo(function EstuaryDeck({
             type="button"
             onClick={onPlayWave}
             disabled={!canPlay}
-            className="flex h-10 cursor-pointer items-center gap-2.5 rounded-[12px] bg-accent px-5 text-[13.5px] font-semibold text-accent-contrast shadow-[0_6px_24px_var(--color-accent-glow),inset_0_1px_0_rgba(255,255,255,0.25)] transition-transform hover:-translate-y-0.5 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-10 cursor-pointer items-center gap-2.5 rounded-[14px] bg-accent px-5 text-[13.5px] font-semibold text-accent-contrast shadow-[0_6px_24px_var(--color-accent-glow),inset_0_1px_0_rgba(255,255,255,0.25)] transition-transform hover:-translate-y-0.5 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {playWhite14}
             {t('soundwave.river.playWave')}

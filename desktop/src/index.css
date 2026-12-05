@@ -26,6 +26,14 @@
   /* Console mono with cyrillic + ₽ coverage (STAR labels/serials/tags). */
   --font-mono-console: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --ease-apple: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --radius-xs: 10px;
+  --radius-sm: 14px;
+  --radius-md: 14px;
+  --radius-lg: 14px;
+  --radius-xl: 14px;
+  --radius-2xl: 14px;
+  --radius-3xl: 14px;
 }
 
 /* ── Performance modes ──────────────────────────────────────────
@@ -36,6 +44,7 @@
    class can't override. backdrop-filter:blur is the single most expensive CSS op,
    so these vars + the light-mode solid-tint swaps below are the biggest lever. */
 :root {
+  --radius-ui: 14px;
   --glass-blur: 40px; /* .glass and frosted panels */
   --glass-blur-strong: 60px; /* .glass-featured (SoundWave blocks) */
   --glass-blur-soft: 28px; /* .npb-glass (now-playing pill) */
@@ -250,9 +259,9 @@ select,
 .sidebar-tool {
   display: flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: var(--radius-ui);
   color: rgb(255 255 255 / 0.65);
-  transition: color 150ms ease, background-color 150ms ease;
+  transition: color 200ms var(--ease-apple), background-color 200ms var(--ease-apple);
 }
 
 .sidebar-link {
@@ -356,7 +365,7 @@ select,
 
 .catalog-panel {
   border: 1px solid rgb(255 255 255 / 0.08);
-  border-radius: 12px;
+  border-radius: var(--radius-ui);
   background: #151517;
 }
 
@@ -369,7 +378,7 @@ select,
   gap: 7px;
   padding: 5px 12px;
   border: 1px solid rgb(255 255 255 / 0.10);
-  border-radius: 8px;
+  border-radius: var(--radius-ui);
   background: rgb(255 255 255 / 0.045);
   color: #f3f3f3;
   font-size: 13px;

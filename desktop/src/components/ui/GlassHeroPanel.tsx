@@ -17,7 +17,7 @@ function GlassHeroPanelImpl({ hasStar, aura, className, children }: GlassHeroPan
   const filter = b > 0 ? `blur(${b}px) saturate(160%)` : undefined;
   return (
     <div
-      className={`relative rounded-[24px] ${className ?? ''}`}
+      className={`relative rounded-[14px] ${className ?? ''}`}
       style={{
         background:
           b > 0
@@ -33,7 +33,7 @@ function GlassHeroPanelImpl({ hasStar, aura, className, children }: GlassHeroPan
       }}
     >
       {hasStar && (
-        <div className="absolute inset-0 rounded-[2.5rem] overflow-hidden pointer-events-none">
+        <div className="absolute inset-0 rounded-[14px] overflow-hidden pointer-events-none">
           <StarField aura={aura} seeds={HERO_STAR_SEEDS} intensity={1} />
         </div>
       )}

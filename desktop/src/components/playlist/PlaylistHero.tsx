@@ -42,7 +42,7 @@ export const PlaylistHero = React.memo(function PlaylistHero({
       {/* Left: 228×228 Apple Music Tahoe Rounded Cover Card (Reference Image 3) */}
       <div
         onClick={onPlayAll}
-        className="w-[216px] h-[216px] sm:w-[228px] sm:h-[228px] shrink-0 rounded-[18px] overflow-hidden bg-[#141418] cursor-pointer select-none shadow-[0_24px_60px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.14] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015] flex items-center justify-center"
+        className="w-[216px] h-[216px] sm:w-[228px] sm:h-[228px] shrink-0 rounded-[14px] overflow-hidden bg-[#141418] cursor-pointer select-none shadow-[0_24px_60px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.14] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015] flex items-center justify-center"
       >
         {coverUrl ? (
           <img
