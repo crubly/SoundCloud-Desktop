@@ -27,7 +27,7 @@ use crate::rt::AppHandle;
 const SC_API_V2: &str = "https://api-v2.soundcloud.com";
 const SC_WEB: &str = "https://soundcloud.com";
 const SC_BRIDGE_LABEL: &str = "sc-bridge";
-const SC_BRIDGE_URL: &str = "https://soundcloud.com/robots.txt";
+const SC_BRIDGE_URL: &str = "https://soundcloud.com/";
 #[cfg(target_os = "macos")]
 const SC_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15";
 #[cfg(not(target_os = "macos"))]
@@ -431,6 +431,7 @@ impl ScCatalog {
                 }
                 return Ok(serde_json::from_str(&b_text).unwrap_or_else(|_| json!({ "ok": true })));
             }
+            self.log("WARN", format!("sc-bridge HTTP {b_status}: {b_text}"));
             return Err(format!("HTTP {b_status}"));
         }
         if !status.is_success() {
