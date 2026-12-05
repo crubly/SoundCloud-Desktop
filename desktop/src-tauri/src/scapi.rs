@@ -1212,8 +1212,35 @@ async fn route_catalog(
         }
         ["tracks", _id, "sharing"] | ["playlists", _id, "sharing"] => Ok(json!({ "ok": true })),
         ["discover", ..] => Ok(empty_page(page, size)),
+        ["mixed-selections"] => {
+            c.get(
+                "/mixed-selections",
+                &[("limit", "12".into()), ("variant", "home".into())],
+            )
+            .await
+        }
         ["indexing", "stats"] => Ok(json!({ "indexed": 0, "pending": 0 })),
-        ["history", ..] => Ok(empty_page(page, size)),
+        ["history", ..] => {
+            if *method == warp::http::Method::POST
+                && has_auth()
+                && let Ok(payload) = serde_json::from_slice::<Value>(body)
+                && let Some(track_urn) = payload.get("scTrackId").and_then(Value::as_str)
+            {
+                let track_urn = track_urn.to_string();
+                tokio::spawn(async move {
+                    if let Some(cat) = CATALOG.get() {
+                        let _ = cat
+                            .mutate_json_body(
+                                &warp::http::Method::POST,
+                                "/me/play-history",
+                                Some(json!({ "track_urn": track_urn })),
+                            )
+                            .await;
+                    }
+                });
+            }
+            Ok(empty_page(page, size))
+        }
         ["events", ..] => Ok(json!({ "ok": true })),
 
         // ── "My" endpoints — backed by SoundCloud cookies + oauth_token when signed in ──

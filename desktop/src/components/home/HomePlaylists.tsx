@@ -1,9 +1,11 @@
+import { useQuery } from '@tanstack/react-query';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { api } from '../../lib/api';
 import { art } from '../../lib/formatters';
 import { useHomeDiscovery } from '../../lib/home-discovery';
-import { Cloud, Music, Play } from '../../lib/icons';
+import { Cloud, ListMusic, Music, Play } from '../../lib/icons';
 import { armLikesContinuation } from '../../lib/queue-continuation';
 import { useAuthStore } from '../../stores/auth';
 import { useListeningHistory } from '../../stores/listening-history';
@@ -70,6 +72,29 @@ export const HomePlaylists = memo(function HomePlaylists({
   const play = usePlayerStore((s) => s.play);
   const recentlyPlayedTracks = useListeningHistory((s) => s.tracks);
   const { likedLoading, shelves, week } = useHomeDiscovery();
+
+  const { data: mixedSelections } = useQuery({
+    queryKey: ['sc', 'mixed-selections', user?.id ?? 'anon'],
+    queryFn: () =>
+      api<{
+        collection?: Array<{
+          urn: string;
+          title: string;
+          items?: {
+            collection?: Array<{
+              urn: string;
+              title: string;
+              artwork_url?: string | null;
+              track_count?: number;
+              user?: { username?: string };
+              tracks?: Array<{ artwork_url?: string | null }>;
+            }>;
+          };
+        }>;
+      }>('/mixed-selections', { silentStatuses: [404, 502] }),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
 
   const pool = useMemo(() => {
     const map = new Map<string, Track>();
@@ -346,6 +371,60 @@ export const HomePlaylists = memo(function HomePlaylists({
           </HorizontalScroll>
         </div>
       )}
+
+      {/* ── SoundCloud Personalized Selections / Mixes ── */}
+      {(mixedSelections?.collection ?? []).map((sel) => {
+        const playlists = sel.items?.collection ?? [];
+        if (!playlists.length) return null;
+        return (
+          <div key={sel.urn}>
+            <h2 className="text-[18px] font-bold tracking-tight text-white/95 mb-3.5">
+              {sel.title}
+            </h2>
+            <HorizontalScroll className="!gap-4">
+              {playlists.map((pl) => {
+                const cover = art(
+                  pl.artwork_url ?? pl.tracks?.find((tr) => tr.artwork_url)?.artwork_url,
+                  't500x500',
+                );
+                return (
+                  <button
+                    key={pl.urn}
+                    type="button"
+                    onClick={() => navigate(`/playlist/${encodeURIComponent(pl.urn)}`)}
+                    className="group/pl w-[186px] shrink-0 text-left cursor-pointer select-none"
+                  >
+                    <div className="relative aspect-square rounded-[14px] overflow-hidden bg-[#141418] ring-1 ring-white/[0.09] group-hover/pl:ring-white/[0.18] shadow-[0_10px_28px_rgba(0,0,0,0.65)] transition-all duration-300 ease-[var(--ease-apple)]">
+                      {cover ? (
+                        <img
+                          src={cover}
+                          alt=""
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover/pl:scale-105"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center bg-white/[0.04]">
+                          <ListMusic size={34} className="text-white/25" />
+                        </div>
+                      )}
+                    </div>
+                    <p className="mt-2 text-[13.5px] font-semibold text-white/90 truncate">
+                      {pl.title}
+                    </p>
+                    <p className="text-[12px] text-white/50 truncate">
+                      {pl.user?.username ||
+                        (pl.track_count !== undefined
+                          ? t('playlist.tracks', { count: pl.track_count })
+                          : 'SoundCloud')}
+                    </p>
+                  </button>
+                );
+              })}
+            </HorizontalScroll>
+          </div>
+        );
+      })}
 
       {/* ── Genre & Artist Shelves ── */}
       {shelves.map((shelf) => {
