@@ -40,6 +40,8 @@ interface AuthState {
   logout: () => Promise<void>;
 }
 
+let syncedLikesForUserId: number | null = null;
+
 export const useAuthStore = create<AuthState>()((set, get) => ({
   isAuthenticated: false,
   hasSession: false,
@@ -85,6 +87,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     if (getSessionId() !== token) return;
     if (!user?.id) return;
     set({ user, isAuthenticated: true });
+    if (syncedLikesForUserId === user.id) return;
+    syncedLikesForUserId = user.id;
     void api<{ collection?: Track[] }>('/me/likes/tracks?page=1&page_size=100')
       .then(async (res) => {
         const remote = res?.collection ?? [];
@@ -96,12 +100,20 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
           (t): t is Track => Boolean(t?.urn),
         );
         const toPush = localTracks.filter((t) => !remoteUrns.has(t.urn)).slice(0, 50);
+        let pushed = 0;
         for (const t of toPush) {
-          await api(`/likes/tracks/${encodeURIComponent(t.urn)}`, { method: 'PUT' }).catch(
-            () => {},
-          );
+          try {
+            await api(`/likes/tracks/${encodeURIComponent(t.urn)}`, {
+              method: 'PUT',
+              silentStatuses: [403, 404],
+            });
+            pushed++;
+          } catch {
+            // Stop syncing on first error (e.g. 403) instead of spamming 50 requests.
+            break;
+          }
         }
-        if (toPush.length) {
+        if (pushed > 0) {
           void queryClient.invalidateQueries({ queryKey: ['me', 'likes'] });
         }
       })
@@ -114,6 +126,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   },
 
   logout: async () => {
+    syncedLikesForUserId = null;
     await invoke('auth_logout', { apiBase: preferredControlBase() });
     applyAuthFromServer(false);
   },

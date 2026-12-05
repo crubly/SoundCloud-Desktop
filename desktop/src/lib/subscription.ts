@@ -3,7 +3,7 @@ import { useAppStatusStore } from '../stores/app-status';
 import { useAuthStore } from '../stores/auth';
 import { api, getSessionId } from './api';
 import { noteAuthGap } from './auth-recovery';
-import { API_BASE, API_STAR_BASE } from './constants';
+import { API_BASE, API_STAR_BASE, getLocalIpcToken } from './constants';
 import { trackedInvoke as invoke, logInfo } from './diagnostics';
 import { edgeFetch } from './edge';
 import { markMainDegraded } from './host-status';
@@ -96,9 +96,12 @@ interface SubscriptionAnswer {
 /** Один прямой вопрос конкретному хосту: без фейловера, тостов и recovery. */
 async function askSubscription(base: string, token: string): Promise<SubscriptionAnswer> {
   try {
+    const ipcToken = getLocalIpcToken();
+    const headers: Record<string, string> = { 'x-session-id': token };
+    if (ipcToken) headers['x-local-auth'] = ipcToken;
     const res = await edgeFetch(
       `${base}/me/subscription`,
-      { headers: { 'x-session-id': token }, cache: 'no-store' as RequestCache },
+      { headers, cache: 'no-store' as RequestCache },
       BOOTSTRAP_TIMEOUT_MS,
     );
     // 401/403/5xx — «не ответил». Гейт star для не-премиума тоже приходит сюда

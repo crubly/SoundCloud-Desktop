@@ -257,6 +257,8 @@ impl ScCatalog {
         let mut req = apply_auth(
             builder
                 .header("User-Agent", SC_USER_AGENT)
+                .header("Origin", SC_WEB)
+                .header("Referer", "https://soundcloud.com/")
                 .timeout(REQUEST_TIMEOUT),
         );
         req = match body {
@@ -895,7 +897,10 @@ async fn route_catalog(
         }
         ["users", id, "web-profiles"] => {
             let id = strip_urn(id);
-            Ok(c.get(&format!("/users/{id}/web-profiles"), &[]).await?)
+            match c.get(&format!("/users/soundcloud:users:{id}/web-profiles"), &[]).await {
+                Ok(v) => Ok(v),
+                Err(_) => Ok(json!([])),
+            }
         }
         ["users", _id, "followings", _target] => Ok(json!({ "following": false })),
         ["users", _id, "aura"] => Ok(json!({ "aura_id": null, "custom_hex": null })),
@@ -1211,8 +1216,12 @@ fn reply_for(result: Result<Value, String>) -> ScReply {
     match result {
         Ok(v) => ok_json(v),
         Err(msg) => {
-            if msg == "not found" {
-                err_json(404, "not found")
+            if msg == "not found" || msg.contains("HTTP 404") {
+                err_json(404, &msg)
+            } else if msg.contains("HTTP 403") {
+                err_json(403, &msg)
+            } else if msg.contains("HTTP 400") {
+                err_json(400, &msg)
             } else if msg.contains("HTTP 4") {
                 err_json(404, &msg)
             } else if msg.starts_with("requires") {
