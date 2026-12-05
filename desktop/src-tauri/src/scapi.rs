@@ -474,7 +474,7 @@ impl ScCatalog {
                 // the circuit breaker on it (that was opening the breaker over
                 // "no comments"/"no favoriters" and 502-ing the whole app).
                 if let Some(status) = http_status_of(&first)
-                    && (400..500).contains(&status)
+                    && (400..=500).contains(&status)
                 {
                     return Err(first);
                 }
@@ -509,20 +509,33 @@ fn http_status_of(err: &str) -> Option<u16> {
 impl ScCatalog {
     /// SC playlist detail, cached briefly so the paged `/playlists/{id}/tracks`
     /// slice doesn't refetch the whole set on every page.
-    async fn playlist(&self, id: &str) -> Result<Value, String> {
+    async fn playlist(&self, raw_id: &str) -> Result<Value, String> {
+        let decoded = urlencoding::decode(raw_id)
+            .unwrap_or(std::borrow::Cow::Borrowed(raw_id))
+            .into_owned();
+        let cache_key = if decoded.starts_with("soundcloud:system-playlists:") {
+            decoded.clone()
+        } else {
+            strip_urn(&decoded)
+        };
         {
             let guard = self.playlist_cache.lock().await;
-            if let Some((at, value)) = guard.get(id)
+            if let Some((at, value)) = guard.get(&cache_key)
                 && at.elapsed() < PLAYLIST_CACHE_TTL
             {
                 return Ok(value.clone());
             }
         }
-        let value = self.get(&format!("/playlists/{id}"), &[]).await?;
+        let endpoint = if decoded.starts_with("soundcloud:system-playlists:") {
+            format!("/system-playlists/{decoded}")
+        } else {
+            format!("/playlists/{cache_key}")
+        };
+        let value = self.get(&endpoint, &[]).await?;
         self.playlist_cache
             .lock()
             .await
-            .insert(id.to_string(), (Instant::now(), value.clone()));
+            .insert(cache_key, (Instant::now(), value.clone()));
         Ok(value)
     }
 }
@@ -939,13 +952,11 @@ async fn route_catalog(
             }
         }
         ["playlists", id] => {
-            let id = strip_urn(id);
-            Ok(c.get(&format!("/playlists/{id}"), &[]).await?)
+            Ok(c.playlist(id).await?)
         }
         ["playlists", id, "tracks"] => {
-            let id = strip_urn(id);
             // SC отдаёт весь set одним разом — пейджим локально из кеша.
-            let playlist = c.playlist(&id).await?;
+            let playlist = c.playlist(id).await?;
             let all = playlist
                 .get("tracks")
                 .and_then(|v| v.as_array())
