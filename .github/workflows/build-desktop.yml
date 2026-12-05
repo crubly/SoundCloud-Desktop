@@ -171,6 +171,47 @@ jobs:
           tagName: ""
           releaseName: ""
 
+      - name: Add macOS quarantine README to DMG (macos only)
+        if: matrix.platform == 'macos-latest'
+        run: |
+          for dmg in desktop/src-tauri/target/*/release/bundle/dmg/*.dmg desktop/src-tauri/target/release/bundle/dmg/*.dmg; do
+            [ -f "$dmg" ] || continue
+            rm -f /tmp/rw.dmg
+            hdiutil convert "$dmg" -format UDRW -o /tmp/rw.dmg
+            mkdir -p /tmp/dmg_mnt
+            hdiutil attach /tmp/rw.dmg -nobrowse -mountpoint /tmp/dmg_mnt
+            cat << 'EOF' > /tmp/dmg_mnt/README_MACOS.txt
+          ============================================================
+          SoundCloud Desktop — macOS Gatekeeper Fix
+          ============================================================
+
+          [EN]
+          If macOS says "SoundCloud is damaged and can't be opened":
+          1. Drag SoundCloud.app into the Applications folder.
+          2. Open Terminal and run:
+
+             xattr -cr /Applications/SoundCloud.app
+
+          3. Open SoundCloud from Applications.
+
+          ------------------------------------------------------------
+
+          [RU]
+          Если macOS пишет «Файл повреждён» или не даёт открыть:
+          1. Перетащите SoundCloud.app в папку Applications (Программы).
+          2. Откройте Терминал и выполните команду:
+
+             xattr -cr /Applications/SoundCloud.app
+
+          3. Запустите SoundCloud из Applications (Программ).
+          ============================================================
+          EOF
+            hdiutil detach /tmp/dmg_mnt
+            rm -f "$dmg"
+            hdiutil convert /tmp/rw.dmg -format UDZO -o "$dmg"
+            rm -f /tmp/rw.dmg
+          done
+
       - name: Create portable exe (windows only)
         if: matrix.platform == 'windows-latest'
         shell: pwsh
