@@ -150,7 +150,7 @@ export const DiscoverPrism = memo(function DiscoverPrism() {
       </div>
 
       <div
-        className="relative rounded-[2rem] overflow-hidden p-2 md:p-4"
+        className="relative rounded-[var(--radius-ui)] overflow-hidden p-2 md:p-4"
         style={{
           background: `radial-gradient(120% 100% at 50% 0%, ${tint(0.16)}, ${tint(0.04)} 55%, rgba(255,255,255,0.02))`,
           border: `0.5px solid ${tint(0.18)}`,

@@ -35,6 +35,7 @@ import {
   Headphones as _Headphones,
   Heart as _Heart,
   Home as _Home,
+  KeyRound as _KeyRound,
   Laptop as _Laptop,
   LayoutGrid as _LayoutGrid,
   Library as _Library,
@@ -137,6 +138,7 @@ export const Hash = memo(_Hash);
 export const Headphones = memo(_Headphones);
 export const Heart = memo(_Heart);
 export const Home = memo(_Home);
+export const KeyRound = memo(_KeyRound);
 export const Instagram = memo(({ size, className }: { size?: number; className?: string }) => (
   <SimpleIcon icon={siInstagram} size={size} className={className} />
 ));

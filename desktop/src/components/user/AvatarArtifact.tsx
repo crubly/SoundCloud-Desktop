@@ -19,7 +19,7 @@ function AvatarArtifactImpl({ username, avatarUrl, hasStar, aura }: AvatarArtifa
     <div className="relative shrink-0 self-center lg:self-start group w-[148px] h-[148px] md:w-[180px] md:h-[180px]">
       {hasStar && (
         <div
-          className="absolute -inset-[5px] rounded-[2.2rem] pointer-events-none overflow-hidden"
+          className="absolute -inset-[5px] rounded-[var(--radius-ui)] pointer-events-none overflow-hidden"
           style={{
             padding: '3px',
             WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
@@ -38,7 +38,7 @@ function AvatarArtifactImpl({ username, avatarUrl, hasStar, aura }: AvatarArtifa
         </div>
       )}
       <div
-        className="relative w-[148px] h-[148px] md:w-[180px] md:h-[180px] rounded-[2rem] overflow-hidden"
+        className="relative w-[148px] h-[148px] md:w-[180px] md:h-[180px] rounded-[var(--radius-ui)] overflow-hidden"
         style={{
           background: 'rgba(255,255,255,0.03)',
           border: '0.5px solid rgba(255,255,255,0.10)',

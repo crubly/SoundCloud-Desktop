@@ -29,7 +29,7 @@ export const BrandMark = memo(function BrandMark({ subtitle }: { subtitle: strin
             <span
               key={i}
               aria-hidden
-              className="auth-anim absolute inset-0 rounded-[26px]"
+              className="auth-anim absolute inset-0 rounded-[var(--radius-ui)]"
               style={{
                 border: '1px solid var(--color-accent)',
                 opacity: 0,
@@ -39,7 +39,7 @@ export const BrandMark = memo(function BrandMark({ subtitle }: { subtitle: strin
           ))}
         {/* logo tile */}
         <div
-          className="relative w-full h-full rounded-[26px] flex items-center justify-center"
+          className="relative w-full h-full rounded-[var(--radius-ui)] flex items-center justify-center"
           style={{
             background: 'linear-gradient(150deg, var(--color-accent), var(--color-accent-hover))',
             boxShadow:

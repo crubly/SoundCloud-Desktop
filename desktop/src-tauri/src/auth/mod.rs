@@ -175,23 +175,123 @@ fn set_owner_only_perms(path: &Path) {
     let _ = path;
 }
 
+#[cfg(target_os = "macos")]
+const KEYCHAIN_SERVICE: &str = "com.soundcloud.desktop.auth";
+#[cfg(target_os = "macos")]
+const KEYCHAIN_ACCOUNT: &str = "master-key";
+
+fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+#[cfg(target_os = "macos")]
+fn hex_decode_32(s: &str) -> Option<[u8; 32]> {
+    let trimmed = s.trim();
+    if trimmed.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (i, chunk) in trimmed.as_bytes().chunks_exact(2).enumerate() {
+        let hi = (chunk[0] as char).to_digit(16)? as u8;
+        let lo = (chunk[1] as char).to_digit(16)? as u8;
+        out[i] = (hi << 4) | lo;
+    }
+    Some(out)
+}
+
+#[cfg(target_os = "macos")]
+fn keychain_read_key() -> Option<[u8; 32]> {
+    let out = std::process::Command::new("/usr/bin/security")
+        .args([
+            "find-generic-password",
+            "-s",
+            KEYCHAIN_SERVICE,
+            "-a",
+            KEYCHAIN_ACCOUNT,
+            "-w",
+        ])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(out.stdout).ok()?;
+    hex_decode_32(&text)
+}
+
+#[cfg(target_os = "macos")]
+fn keychain_write_key(key: &[u8; 32]) -> bool {
+    let hex = hex_encode(key);
+    std::process::Command::new("/usr/bin/security")
+        .args([
+            "add-generic-password",
+            "-U",
+            "-s",
+            KEYCHAIN_SERVICE,
+            "-a",
+            KEYCHAIN_ACCOUNT,
+            "-w",
+            &hex,
+        ])
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
 fn load_or_create_key(path: &Path) -> [u8; 32] {
-    if let Ok(bytes) = std::fs::read(path)
-        && bytes.len() == 32
+    #[cfg(target_os = "macos")]
     {
+        if let Some(key) = keychain_read_key() {
+            return key;
+        }
+        if let Ok(bytes) = std::fs::read(path)
+            && bytes.len() == 32
+        {
+            let mut key = [0u8; 32];
+            key.copy_from_slice(&bytes);
+            if keychain_write_key(&key) {
+                let _ = std::fs::remove_file(path);
+            }
+            return key;
+        }
         let mut key = [0u8; 32];
-        key.copy_from_slice(&bytes);
+        random_bytes(&mut key);
+        if keychain_write_key(&key) {
+            return key;
+        }
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if std::fs::write(path, key).is_ok() {
+            set_owner_only_perms(path);
+        }
         return key;
     }
-    let mut key = [0u8; 32];
-    random_bytes(&mut key);
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        if let Ok(bytes) = std::fs::read(path)
+            && bytes.len() == 32
+        {
+            let mut key = [0u8; 32];
+            key.copy_from_slice(&bytes);
+            return key;
+        }
+        let mut key = [0u8; 32];
+        random_bytes(&mut key);
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if std::fs::write(path, key).is_ok() {
+            set_owner_only_perms(path);
+        }
+        key
     }
-    if std::fs::write(path, key).is_ok() {
-        set_owner_only_perms(path);
-    }
-    key
 }
 
 fn hmac_sha256(key: &[u8; 32], msg: &[u8]) -> [u8; 32] {
@@ -682,6 +782,13 @@ pub async fn sc_auth_login(
         .inner_size(960.0, 740.0)
         .center()
         .user_agent(login_ua)
+        .initialization_script(
+            r#"
+            try {
+              Object.defineProperty(navigator, 'webdriver', { get: () => false });
+            } catch (_) {}
+            "#,
+        )
         .on_new_window(|popup_url, _features| {
             if matches!(popup_url.scheme(), "https" | "http" | "about") {
                 tauri::webview::NewWindowResponse::Allow
@@ -692,8 +799,7 @@ pub async fn sc_auth_login(
         .build()
         .map_err(|e| format!("failed to open login window: {e}"))?;
 
-    // Clear stale cookies from any prior session so user can sign in fresh.
-    let _ = win.clear_all_browsing_data();
+    let _ = &win;
 
     let store = Arc::clone(&*state);
     let app_handle = app.clone();
@@ -756,4 +862,62 @@ pub async fn sc_auth_save_cookies(
         format_cookies_export(&guard, format.as_deref().unwrap_or("netscape"))?
     };
     std::fs::write(&path, content).map_err(|e| format!("Failed to write cookies: {e}"))
+}
+
+static BROWSER_LOGIN_NONCE: std::sync::OnceLock<RwLock<Option<(String, std::time::Instant)>>> =
+    std::sync::OnceLock::new();
+
+fn browser_nonce_slot() -> &'static RwLock<Option<(String, std::time::Instant)>> {
+    BROWSER_LOGIN_NONCE.get_or_init(|| RwLock::new(None))
+}
+
+#[tauri::command]
+pub async fn sc_auth_open_browser_login(app: AppHandle) -> Result<String, String> {
+    use tauri_plugin_opener::OpenerExt;
+    let mut raw = [0u8; 16];
+    random_bytes(&mut raw);
+    let nonce = hex_encode(&raw);
+    {
+        let mut guard = browser_nonce_slot().write().await;
+        *guard = Some((nonce.clone(), std::time::Instant::now()));
+    }
+    app.opener()
+        .open_url(SC_SIGNIN_URL, None::<&str>)
+        .map_err(|e| format!("Failed to open browser: {e}"))?;
+    Ok(nonce)
+}
+
+pub async fn complete_browser_login(
+    app: &AppHandle,
+    nonce: &str,
+    token_or_cookies: &str,
+) -> Result<(), String> {
+    let valid = {
+        let mut guard = browser_nonce_slot().write().await;
+        match guard.as_ref() {
+            Some((expected, created))
+                if ct_eq(expected.as_bytes(), nonce.as_bytes())
+                    && created.elapsed() < Duration::from_secs(600) =>
+            {
+                *guard = None;
+                true
+            }
+            _ => false,
+        }
+    };
+    if !valid {
+        return Err("Login session expired or invalid. Please start browser sign-in again.".into());
+    }
+    let parsed = parse_cookie_import(token_or_cookies)?;
+    let store = app.state::<Arc<SessionStore>>();
+    commit_auth_state(app, &store, parsed).await;
+    if let Some(win) = app.get_webview_window(LOGIN_WINDOW_LABEL) {
+        let _ = win.close();
+    }
+    log_native(
+        app,
+        "INFO",
+        "[auth] completed SoundCloud session via system browser".to_string(),
+    );
+    Ok(())
 }

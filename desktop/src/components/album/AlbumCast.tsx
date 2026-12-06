@@ -117,7 +117,7 @@ function AlbumCastImpl({ artists, aura }: AlbumCastProps) {
   const b = perf.blur(28);
   return (
     <div
-      className="rounded-[2rem] p-5 md:p-7"
+      className="rounded-[var(--radius-ui)] p-5 md:p-7"
       style={{
         background:
           b > 0

@@ -94,7 +94,7 @@ function AlbumTrackListImpl({ tracks, aura }: AlbumTrackListProps) {
   const b = perf.blur(28);
   return (
     <div
-      className="rounded-[2rem] p-3 md:p-5"
+      className="rounded-[var(--radius-ui)] p-3 md:p-5"
       style={{
         background:
           b > 0

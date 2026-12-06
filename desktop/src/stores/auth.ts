@@ -33,6 +33,7 @@ interface AuthState {
   user: User | null;
   setSession: (token: string) => Promise<void>;
   loginWithSoundCloud: () => Promise<boolean>;
+  openBrowserLogin: () => Promise<string>;
   importCookies: (input: string) => Promise<void>;
   exportCookies: (format?: CookieExportFormat) => Promise<string>;
   saveCookiesToFile: (path: string, format?: CookieExportFormat) => Promise<void>;
@@ -114,6 +115,10 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       void queryClient.invalidateQueries();
     }
     return ok;
+  },
+
+  openBrowserLogin: async () => {
+    return invoke<string>('sc_auth_open_browser_login');
   },
 
   importCookies: async (input: string) => {

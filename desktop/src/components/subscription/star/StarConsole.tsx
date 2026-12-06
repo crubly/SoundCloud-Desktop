@@ -6,7 +6,7 @@ import { memo, type ReactNode } from 'react';
 export const Console = memo(function Console({ children }: { children: ReactNode }) {
   return (
     <div
-      className="relative rounded-[22px] border border-white/[0.10] p-5 md:p-[22px]"
+      className="relative rounded-[var(--radius-ui)] border border-white/[0.10] p-5 md:p-[22px]"
       style={{
         background:
           'linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0.012) 60%), rgba(12,11,16,0.72)',

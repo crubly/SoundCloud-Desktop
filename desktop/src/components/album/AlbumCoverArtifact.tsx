@@ -24,7 +24,7 @@ function AlbumCoverArtifactImpl({
     <div className="relative shrink-0 self-center lg:self-start group w-[180px] h-[180px] md:w-[220px] md:h-[220px]">
       {hasStar && (
         <div
-          className="absolute -inset-[5px] rounded-[2.4rem] pointer-events-none overflow-hidden"
+          className="absolute -inset-[5px] rounded-[var(--radius-ui)] pointer-events-none overflow-hidden"
           style={{
             padding: '3px',
             WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
@@ -44,7 +44,7 @@ function AlbumCoverArtifactImpl({
       )}
 
       <div
-        className="relative w-full h-full rounded-[2.2rem] overflow-hidden"
+        className="relative w-full h-full rounded-[var(--radius-ui)] overflow-hidden"
         style={{
           background: 'rgba(255,255,255,0.03)',
           boxShadow: hasStar

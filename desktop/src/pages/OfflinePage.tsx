@@ -137,14 +137,14 @@ export const OfflinePage = React.memo(() => {
 
         {lib.loading ? (
           <>
-            <div className="h-[224px] animate-pulse rounded-[20px] border border-white/[0.06] bg-white/[0.02]" />
+            <div className="h-[224px] animate-pulse rounded-[var(--radius-ui)] border border-white/[0.06] bg-white/[0.02]" />
             <div className="h-9 w-2/3 animate-pulse rounded-[11px] border border-white/[0.06] bg-white/[0.02]" />
             <div className="h-[480px] animate-pulse rounded-[18px] border border-white/[0.06] bg-white/[0.02]" />
           </>
         ) : (
           <>
             <section
-              className="relative grid overflow-hidden rounded-[20px] border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_24px_60px_-32px_rgba(0,0,0,0.8)] lg:grid-cols-[minmax(0,1.28fr)_1px_minmax(0,1fr)]"
+              className="relative grid overflow-hidden rounded-[var(--radius-ui)] border border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_24px_60px_-32px_rgba(0,0,0,0.8)] lg:grid-cols-[minmax(0,1.28fr)_1px_minmax(0,1fr)]"
               style={{
                 background:
                   deckBlur > 0

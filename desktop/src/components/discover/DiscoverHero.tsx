@@ -216,7 +216,7 @@ const CompassArtifact = memo(function CompassArtifact({
   return (
     <div className="relative shrink-0 self-center lg:self-start w-[180px] h-[180px] md:w-[220px] md:h-[220px]">
       <div
-        className="absolute -inset-[5px] rounded-[2.4rem] pointer-events-none overflow-hidden"
+        className="absolute -inset-[5px] rounded-[var(--radius-ui)] pointer-events-none overflow-hidden"
         style={{
           padding: '3px',
           WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
@@ -234,7 +234,7 @@ const CompassArtifact = memo(function CompassArtifact({
         />
       </div>
       <div
-        className="relative w-full h-full rounded-[2.2rem] overflow-hidden flex items-center justify-center"
+        className="relative w-full h-full rounded-[var(--radius-ui)] overflow-hidden flex items-center justify-center"
         style={{
           background: `radial-gradient(120% 90% at 30% 20%, ${auraRgba(aura, 0.38)} 0%, rgba(20,20,24,0.4) 60%, rgba(10,10,12,0.7) 100%)`,
           boxShadow: `0 30px 70px ${auraRgba(aura, 0.35)}, inset 0 0 0 1px rgba(255,255,255,0.10), inset 0 1px 0 rgba(255,255,255,0.16)`,

@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, Home, RefreshCw } from '../../lib/icons';
+import { usePerfMode } from '../../lib/perf';
 
-/** Premium crash screen shown by the ErrorBoundary. Dark, accent-lit glass,
- *  with retry / reload / home actions and a foldaway technical detail. */
+/** Spatial Glass crash screen shown by the ErrorBoundary. Translucent,
+ *  accent-lit glass with retry / reload / home actions and foldaway details. */
 export function ErrorScreen({
   error,
   onRetry,
@@ -13,6 +14,8 @@ export function ErrorScreen({
   fullscreen?: boolean;
 }) {
   const { t } = useTranslation();
+  const perf = usePerfMode();
+  const cardBlur = perf.blur(40);
   const message = error?.message || String(error ?? '');
 
   return (
@@ -20,36 +23,44 @@ export function ErrorScreen({
       className={`relative flex items-center justify-center overflow-hidden p-6 ${
         fullscreen ? 'h-screen' : 'min-h-full'
       }`}
-      style={{ background: fullscreen ? 'var(--bg-primary, #08080a)' : undefined }}
     >
       {/* atmosphere — two soft accent orbs */}
-      <div aria-hidden className="absolute inset-0 pointer-events-none overflow-hidden">
+      <div
+        aria-hidden
+        className="absolute inset-0 pointer-events-none overflow-hidden"
+        style={{ contain: 'strict', transform: 'translateZ(0)' }}
+      >
         <div
-          className="absolute -top-[20%] left-[12%] w-[55vw] h-[55vw] rounded-full"
+          className="absolute -top-[20%] left-[12%] w-[55vw] h-[55vw] rounded-full mix-blend-screen"
           style={{
             background: 'radial-gradient(circle, var(--color-accent), transparent 62%)',
-            opacity: 0.16,
+            opacity: 0.18,
             filter: 'blur(120px)',
           }}
         />
         <div
-          className="absolute -bottom-[24%] right-[8%] w-[48vw] h-[48vw] rounded-full"
+          className="absolute -bottom-[24%] right-[8%] w-[48vw] h-[48vw] rounded-full mix-blend-screen"
           style={{
             background: 'radial-gradient(circle, var(--color-accent), transparent 62%)',
-            opacity: 0.1,
+            opacity: 0.12,
             filter: 'blur(130px)',
           }}
         />
       </div>
 
-      <div className="relative z-10 w-full max-w-[460px]">
+      <div className="relative z-10 w-full max-w-[460px]" style={{ isolation: 'isolate' }}>
         <div
-          className="relative overflow-hidden rounded-[2rem] p-8 text-center"
+          className="relative overflow-hidden rounded-[var(--radius-ui)] p-8 text-center"
           style={{
             border: '0.5px solid rgba(255,255,255,0.1)',
-            background: 'linear-gradient(168deg, rgba(23,22,28,0.9), rgba(11,10,14,0.95))',
+            background:
+              cardBlur > 0
+                ? 'linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.02) 100%)'
+                : 'rgba(18,18,22,0.88)',
+            backdropFilter: cardBlur > 0 ? `blur(${cardBlur}px) saturate(180%)` : undefined,
+            WebkitBackdropFilter: cardBlur > 0 ? `blur(${cardBlur}px) saturate(180%)` : undefined,
             boxShadow:
-              '0 40px 100px rgba(0,0,0,0.55), 0 0 80px var(--color-accent-glow), inset 0 1px 0 rgba(255,255,255,0.07)',
+              '0 30px 80px rgba(0,0,0,0.42), 0 0 80px var(--color-accent-glow), inset 0 1px 0 rgba(255,255,255,0.08)',
           }}
         >
           <span
@@ -68,7 +79,7 @@ export function ErrorScreen({
               style={{ background: 'var(--color-accent-glow)', animationDuration: '2.4s' }}
             />
             <span
-              className="relative flex h-20 w-20 items-center justify-center rounded-[26px]"
+              className="relative flex h-20 w-20 items-center justify-center rounded-[var(--radius-ui)]"
               style={{
                 color: 'var(--color-accent)',
                 background:
@@ -107,7 +118,7 @@ export function ErrorScreen({
                 <span className="text-[var(--color-accent)]">▸</span>{' '}
                 {t('errors.details', 'Подробности')}
               </summary>
-              <pre className="mt-2 max-h-40 overflow-auto rounded-xl border border-white/[0.06] bg-black/40 p-3 text-[11px] leading-relaxed text-red-300/80 whitespace-pre-wrap break-words">
+              <pre className="mt-2 max-h-40 overflow-auto rounded-[var(--radius-ui)] border border-white/[0.06] bg-white/[0.03] p-3 text-[11px] leading-relaxed text-red-300/80 whitespace-pre-wrap break-words">
                 {message}
               </pre>
             </details>
@@ -118,7 +129,7 @@ export function ErrorScreen({
               <button
                 type="button"
                 onClick={onRetry}
-                className="group relative flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-2xl text-sm font-bold transition-transform duration-200 hover:scale-[1.02] active:scale-[0.97] cursor-pointer"
+                className="group relative flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-[var(--radius-ui)] text-sm font-bold transition-transform duration-500 ease-[var(--ease-apple)] hover:scale-[1.02] active:scale-[0.97] cursor-pointer"
                 style={{
                   color: 'var(--color-accent-contrast)',
                   background:
@@ -135,7 +146,7 @@ export function ErrorScreen({
               <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl border border-white/[0.1] bg-white/[0.04] text-[13px] font-semibold text-white/70 transition-all hover:bg-white/[0.08] hover:text-white/90 active:scale-[0.97] cursor-pointer"
+                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-[var(--radius-ui)] border border-white/[0.1] bg-white/[0.04] text-[13px] font-semibold text-white/70 transition-all duration-500 ease-[var(--ease-apple)] hover:bg-white/[0.08] hover:text-white/90 active:scale-[0.97] cursor-pointer"
               >
                 <RefreshCw size={14} />
                 {t('errors.reload', 'Перезагрузить')}
@@ -145,7 +156,7 @@ export function ErrorScreen({
                 onClick={() => {
                   window.location.assign('/');
                 }}
-                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl border border-white/[0.1] bg-white/[0.04] text-[13px] font-semibold text-white/70 transition-all hover:bg-white/[0.08] hover:text-white/90 active:scale-[0.97] cursor-pointer"
+                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-[var(--radius-ui)] border border-white/[0.1] bg-white/[0.04] text-[13px] font-semibold text-white/70 transition-all duration-500 ease-[var(--ease-apple)] hover:bg-white/[0.08] hover:text-white/90 active:scale-[0.97] cursor-pointer"
               >
                 <Home size={14} />
                 {t('errors.home', 'На главную')}

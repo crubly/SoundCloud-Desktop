@@ -99,7 +99,7 @@ export const Discover = memo(function Discover() {
             </div>
 
             <div
-              className="rounded-[2rem] p-3 md:p-6"
+              className="rounded-[var(--radius-ui)] p-3 md:p-6"
               style={{
                 background:
                   catalogBlur > 0

@@ -431,7 +431,7 @@ impl ScCatalog {
                 }
                 return Ok(serde_json::from_str(&b_text).unwrap_or_else(|_| json!({ "ok": true })));
             }
-            self.log("WARN", format!("sc-bridge HTTP {b_status}: {b_text}"));
+            self.log("WARN", format!("sc-bridge {method} {path} HTTP {b_status}: {b_text}"));
             return Err(format!("HTTP {b_status}"));
         }
         if !status.is_success() {
@@ -1400,6 +1400,7 @@ async fn route_catalog(
             }
             match c.get("/me", &[]).await {
                 Ok(v) => Ok(v),
+                Err(e) if e.contains("HTTP 401") => Err(e),
                 Err(_) => Ok(json!({ "id": null, "username": null })),
             }
         }
@@ -1417,6 +1418,8 @@ fn reply_for(result: Result<Value, String>) -> ScReply {
         Err(msg) => {
             if msg == "not found" || msg.contains("HTTP 404") {
                 err_json(404, &msg)
+            } else if msg.contains("HTTP 401") {
+                err_json(401, &msg)
             } else if msg.contains("HTTP 403") {
                 err_json(403, &msg)
             } else if msg.contains("HTTP 400") {
@@ -1475,6 +1478,14 @@ fn unwrap_collection_field(v: &mut Value, field: &str) {
     }
 }
 
+fn html_reply(status: u16, body: &str) -> ScReply {
+    warp::http::Response::builder()
+        .status(status)
+        .header("content-type", "text/html; charset=utf-8")
+        .body(warp::hyper::Body::from(body.to_string()))
+        .unwrap()
+}
+
 pub async fn handle(
     method: warp::http::Method,
     full: warp::path::FullPath,
@@ -1482,6 +1493,25 @@ pub async fn handle(
     local_auth: Option<String>,
     body: bytes::Bytes,
 ) -> Result<ScReply, warp::Rejection> {
+    if method == warp::http::Method::GET && full.as_str() == "/auth/browser-token" {
+        let nonce = q.get("nonce").map(String::as_str).unwrap_or("");
+        let token = q.get("t").map(String::as_str).unwrap_or("");
+        let Some(app) = CATALOG.get().and_then(|c| c.app_handle.get()) else {
+            return Ok(html_reply(503, "<h2>App not ready</h2>"));
+        };
+        return match crate::auth::complete_browser_login(app, nonce, token).await {
+            Ok(()) => Ok(html_reply(
+                200,
+                "<!doctype html><html><body style='background:#0d0d10;color:#fff;font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'><div style='text-align:center'><h2>Signed in to SoundCloud Desktop</h2><p style='opacity:.65'>You can close this tab and return to the app.</p></div></body></html>",
+            )),
+            Err(e) => Ok(html_reply(
+                400,
+                &format!(
+                    "<!doctype html><html><body style='background:#0d0d10;color:#fff;font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'><div style='text-align:center'><h2>Sign-in failed</h2><p style='opacity:.65'>{e}</p></div></body></html>"
+                ),
+            )),
+        };
+    }
     if !crate::network::server::verify_local_ipc_token(local_auth.as_deref()) {
         return Ok(err_json(401, "unauthorized"));
     }

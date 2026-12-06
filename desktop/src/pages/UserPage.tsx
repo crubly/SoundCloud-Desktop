@@ -132,7 +132,7 @@ export function UserPage() {
           </div>
 
           <div
-            className="rounded-[2rem] p-3 md:p-5"
+            className="rounded-[var(--radius-ui)] p-3 md:p-5"
             style={{
               background:
                 perf.blur(28) > 0

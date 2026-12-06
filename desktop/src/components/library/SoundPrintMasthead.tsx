@@ -107,7 +107,7 @@ export const SoundPrintMasthead = memo(function SoundPrintMasthead({
 
   return (
     <section
-      className="relative overflow-hidden rounded-[2.25rem] p-6 md:p-8 transition-[box-shadow] duration-500"
+      className="relative overflow-hidden rounded-[var(--radius-ui)] p-6 md:p-8 transition-[box-shadow] duration-500"
       style={{
         border: '0.5px solid rgba(255,255,255,0.1)',
         boxShadow: `0 30px 80px rgba(0,0,0,0.42), 0 0 70px ${sound.accentGlow}`,

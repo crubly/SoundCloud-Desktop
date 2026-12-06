@@ -114,7 +114,7 @@ export const ResolveCard = memo(function ResolveCard({ url, onDone }: ResolveCar
   return (
     <div className="flex justify-center px-4 pt-16">
       <div
-        className="w-full max-w-[440px] flex flex-col items-center gap-4 p-8 rounded-[2rem] text-center"
+        className="w-full max-w-[440px] flex flex-col items-center gap-4 p-8 rounded-[var(--radius-ui)] text-center"
         style={{
           background:
             b > 0
