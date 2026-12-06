@@ -25,9 +25,9 @@ interface CastGroup {
   items: AlbumArtist[];
 }
 
-function groupByRole(artists: AlbumArtist[]): CastGroup[] {
+function groupByRole(artists: AlbumArtist[] = []): CastGroup[] {
   const map = new Map<string, AlbumArtist[]>();
-  for (const a of artists) {
+  for (const a of artists ?? []) {
     const arr = map.get(a.role) ?? [];
     arr.push(a);
     map.set(a.role, arr);

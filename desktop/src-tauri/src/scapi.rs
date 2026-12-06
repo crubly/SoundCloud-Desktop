@@ -1117,11 +1117,65 @@ async fn route_catalog(
 
         // ── Albums (SC playlists with kind=album) ──
         ["albums", id] => {
-            let id = strip_urn(id);
-            match c.get(&format!("/playlists/{id}"), &[]).await {
-                Ok(v) => Ok(v),
-                Err(_) => Ok(default_playlist()),
-            }
+            let v = c.playlist(id).await?;
+            let user = v.get("user").cloned().unwrap_or_else(|| json!({}));
+            let user_id = user
+                .get("urn")
+                .and_then(|x| x.as_str())
+                .map(str::to_string)
+                .or_else(|| user.get("id").and_then(|x| x.as_u64()).map(|n| format!("soundcloud:users:{n}")))
+                .unwrap_or_default();
+            let primary_artist = if !user_id.is_empty() {
+                Some(json!({
+                    "id": user_id,
+                    "name": user.get("username").and_then(|x| x.as_str()).unwrap_or("Unknown"),
+                    "role": "primary",
+                    "avatar_url": user.get("avatar_url").cloned().unwrap_or(Value::Null),
+                }))
+            } else {
+                None
+            };
+            let artists = primary_artist
+                .as_ref()
+                .map(|a| vec![a.clone()])
+                .unwrap_or_default();
+            let tracks = v
+                .get("tracks")
+                .and_then(|x| x.as_array())
+                .cloned()
+                .unwrap_or_default();
+            let cover_url = v
+                .get("artwork_url")
+                .and_then(|x| x.as_str())
+                .or_else(|| {
+                    tracks
+                        .first()
+                        .and_then(|t| t.get("artwork_url"))
+                        .and_then(|x| x.as_str())
+                })
+                .map(|u| u.replace("-large.", "-t500x500."));
+            let release_year = v
+                .get("release_date")
+                .or_else(|| v.get("created_at"))
+                .and_then(|x| x.as_str())
+                .and_then(|s| s.get(0..4))
+                .and_then(|y| y.parse::<u32>().ok());
+            let album_type = v
+                .get("set_type")
+                .and_then(|x| x.as_str())
+                .filter(|s| !s.is_empty())
+                .unwrap_or("album");
+            Ok(json!({
+                "id": v.get("urn").and_then(|x| x.as_str()).unwrap_or(id),
+                "title": v.get("title").and_then(|x| x.as_str()).unwrap_or(""),
+                "type": album_type,
+                "release_year": release_year,
+                "cover_url": cover_url,
+                "confidence": 1.0,
+                "primary_artist": primary_artist,
+                "artists": artists,
+                "tracks": tracks,
+            }))
         }
 
         // ── Resolve ──

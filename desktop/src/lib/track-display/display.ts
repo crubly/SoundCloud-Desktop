@@ -153,7 +153,7 @@ function computeTrackDisplay(track: DisplayInput): TrackDisplay {
  * "МОКЕРИ, Psychosis", название "kill".
  */
 function splitTitleAuthors(track: DisplayInput): TrackDisplay {
-  const cleaned = stripTranslitParens(stripInlineTags(track.title));
+  const cleaned = stripTranslitParens(stripInlineTags(track.title ?? ''));
   const known = knownNames(track);
 
   for (const sep of TITLE_SEPARATORS) {

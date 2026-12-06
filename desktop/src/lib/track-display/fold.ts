@@ -45,7 +45,8 @@ const INVISIBLE = /[\u200B-\u200F\uFEFF\u2060\uFFFC\u00AD]/g;
  * `&` ≡ "and", `$` ≡ s, без ведущего "the".
  * Сравнивать имена где-либо ещё другим способом — нельзя.
  */
-export function foldName(s: string): string {
+export function foldName(s: string | null | undefined): string {
+  if (!s) return '';
   let folded = '';
   for (const ch of s.normalize('NFKD').replace(COMBINING_MARKS, '').replace(INVISIBLE, '')) {
     folded += SMALL_CAPS[ch] ?? ch;

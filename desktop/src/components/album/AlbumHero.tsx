@@ -20,13 +20,16 @@ function AlbumHeroImpl({ album }: AlbumHeroProps) {
   const kind = (album.type ?? 'album').toLowerCase();
   const kindLabel = t(`artist.kind.${kind}`, { defaultValue: kind });
 
+  const tracks = album.tracks ?? [];
+  const rawArtists = album.artists ?? [];
+
   const totalDuration = useMemo(
-    () => album.tracks.reduce((sum, tr) => sum + (tr.duration ?? 0), 0),
-    [album.tracks],
+    () => tracks.reduce((sum, tr) => sum + (tr.duration ?? 0), 0),
+    [tracks],
   );
   const artists = [
     ...(album.primary_artist ? [album.primary_artist] : []),
-    ...album.artists.filter((a) => a.role !== 'primary'),
+    ...rawArtists.filter((a) => a.role !== 'primary'),
   ];
   const meta = [kindLabel, album.release_year, totalDuration > 0 ? dur(totalDuration) : null]
     .filter(Boolean)
@@ -61,7 +64,7 @@ function AlbumHeroImpl({ album }: AlbumHeroProps) {
           <p className="mt-1.5 text-[12px] font-semibold text-white/45">{meta}</p>
         </div>
         <div className="pt-4 flex justify-center sm:justify-start">
-          <AlbumPlayButton tracks={album.tracks} />
+          <AlbumPlayButton tracks={tracks} />
         </div>
       </div>
     </div>

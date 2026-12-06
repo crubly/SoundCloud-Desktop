@@ -19,11 +19,11 @@ interface Partitioned {
   totalDuration: number;
 }
 
-function partition(tracks: Track[]): Partitioned {
+function partition(tracks: Track[] = []): Partitioned {
   const available: Track[] = [];
   const wanted: Track[] = [];
   let totalDuration = 0;
-  for (const t of tracks) {
+  for (const t of tracks ?? []) {
     if (t.enrichment?.availability === 'wanted') {
       wanted.push(t);
     } else {
