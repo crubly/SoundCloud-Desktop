@@ -22,9 +22,9 @@ export const LyricsPanel = React.memo(() => {
   const visualizerEnabled = useSettingsStore((s) => s.lyricsVisualizer);
   const hideTuning = useSettingsStore((s) => s.fullscreenHideTuning);
 
-  // Keep the panel mounted while the exit animation plays (260ms) so closing
+  // Keep the panel mounted while the exit animation plays (380ms) so closing
   // fades out instead of cutting instantly.
-  const { mounted, closing } = useMountTransition(open, 260);
+  const { mounted, closing } = useMountTransition(open, 380);
 
   useEffect(() => {
     if (!open) return;
@@ -65,22 +65,28 @@ export const LyricsPanel = React.memo(() => {
       />
 
       {rightPanelOpen ? (
-        <div className="relative z-10 isolate mx-auto grid min-h-0 w-full max-w-[1640px] flex-1 grid-cols-[minmax(0,4fr)_minmax(0,6fr)] gap-[clamp(20px,4vw,70px)] px-[clamp(24px,6vw,104px)]">
+        <div
+          key="split"
+          className="lyrics-content-enter relative z-10 isolate mx-auto grid min-h-0 w-full max-w-[1640px] flex-1 grid-cols-[minmax(0,4fr)_minmax(0,6fr)] gap-[clamp(20px,4vw,70px)] px-[clamp(24px,6vw,104px)]"
+        >
           <div className="min-w-0 min-h-0">
             <TrackColumn track={track} hideTuning={hideTuning} />
           </div>
 
           <div className="relative @container flex min-h-0 min-w-0 flex-col">
-            {tab === 'comments' ? (
-              <TimedCommentsRail trackUrn={track.urn} />
-            ) : (
-              <LyricsPane track={track} />
-            )}
+            <div key={tab} className="lyrics-content-enter flex min-h-0 flex-1 flex-col">
+              {tab === 'comments' ? (
+                <TimedCommentsRail trackUrn={track.urn} />
+              ) : (
+                <LyricsPane track={track} />
+              )}
+            </div>
           </div>
         </div>
       ) : (
         <div
-          className="relative z-10 flex-1 flex items-center justify-center min-h-0"
+          key="solo"
+          className="lyrics-content-enter relative z-10 flex-1 flex items-center justify-center min-h-0"
           style={{ isolation: 'isolate' }}
         >
           <TrackColumn track={track} layout="side" hideTuning={hideTuning} />

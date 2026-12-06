@@ -562,8 +562,8 @@ select,
 @keyframes pageBlurEnter {
   from {
     opacity: 0;
-    filter: blur(10px);
-    transform: translateY(8px) scale(0.994);
+    filter: blur(14px);
+    transform: translateY(10px) scale(0.992);
   }
   to {
     opacity: 1;
@@ -573,13 +573,13 @@ select,
 }
 
 .page-blur-enter {
-  animation: pageBlurEnter 0.42s var(--ease-apple) both;
+  animation: pageBlurEnter 0.52s var(--ease-apple) both;
 }
 
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    filter: blur(8px);
+    filter: blur(10px);
     transform: translateY(10px) scale(0.992);
   }
   to {
@@ -590,15 +590,15 @@ select,
 }
 
 .animate-fade-in-up {
-  animation: fadeInUp 0.48s var(--ease-apple) both;
+  animation: fadeInUp 0.56s var(--ease-apple) both;
 }
 
 /* Fullscreen lyrics */
 @keyframes lyricsPanelFade {
   from {
     opacity: 0;
-    filter: blur(16px);
-    transform: scale(1.02);
+    filter: blur(22px);
+    transform: scale(1.03);
   }
   to {
     opacity: 1;
@@ -608,11 +608,45 @@ select,
 }
 
 .lyrics-panel-enter {
-  animation: lyricsPanelFade 320ms var(--ease-apple) both;
+  animation: lyricsPanelFade 520ms var(--ease-apple) both;
 }
 
 .lyrics-panel-exit {
-  animation: lyricsPanelFade 260ms var(--ease-apple) reverse both;
+  animation: lyricsPanelFade 380ms var(--ease-apple) reverse both;
+}
+
+@keyframes lyricsContentEnter {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateY(0);
+  }
+}
+
+.lyrics-content-enter {
+  animation: lyricsContentEnter 420ms var(--ease-apple) both;
+}
+
+@keyframes artworkBlurSwap {
+  from {
+    opacity: 0;
+    filter: blur(12px);
+    transform: scale(1.04);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: scale(1);
+  }
+}
+
+.artwork-blur-swap {
+  animation: artworkBlurSwap 500ms var(--ease-apple) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -620,7 +654,11 @@ select,
   .animate-fade-in-up,
   .animate-zoom-in,
   .lyrics-screen.lyrics-panel-enter,
-  .lyrics-screen.lyrics-panel-exit {
+  .lyrics-screen.lyrics-panel-exit,
+  .lyrics-content-enter,
+  .artwork-blur-swap,
+  .lyrics-backdrop-stage,
+  .lyrics-backdrop-img {
     animation: none;
   }
 
@@ -695,16 +733,16 @@ select,
 }
 
 .dialog-overlay[data-state="open"] {
-  animation: dialogOverlayIn 0.28s var(--ease-apple) forwards;
+  animation: dialogOverlayIn 0.34s var(--ease-apple) forwards;
 }
 .dialog-overlay[data-state="closed"] {
-  animation: dialogOverlayOut 0.2s var(--ease-apple) forwards;
+  animation: dialogOverlayOut 0.24s var(--ease-apple) forwards;
 }
 .dialog-content[data-state="open"] {
-  animation: dialogContentIn 0.34s var(--ease-apple) forwards;
+  animation: dialogContentIn 0.42s var(--ease-apple) forwards;
 }
 .dialog-content[data-state="closed"] {
-  animation: dialogContentOut 0.2s var(--ease-apple) forwards;
+  animation: dialogContentOut 0.26s var(--ease-apple) forwards;
 }
 
 /* ── Custom modal shell (components/ui/Modal.tsx) — JS-toggled transitions ──
@@ -712,7 +750,7 @@ select,
  * animation. No Radix, no @keyframes — works reliably under WebKitGTK. */
 .modal-overlay {
   opacity: 0;
-  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.32s var(--ease-apple);
 }
 
 .modal-overlay[data-state="open"] {
@@ -721,15 +759,18 @@ select,
 
 .modal-content {
   opacity: 0;
+  filter: blur(10px);
   transform: translate(-50%, -50%) scale(0.96);
   transition:
-    opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform, opacity;
+    opacity 0.38s var(--ease-apple),
+    transform 0.38s var(--ease-apple),
+    filter 0.38s var(--ease-apple);
+  will-change: transform, opacity, filter;
 }
 
 .modal-content[data-state="open"] {
   opacity: 1;
+  filter: blur(0px);
   transform: translate(-50%, -50%) scale(1);
 }
 
@@ -766,6 +807,33 @@ select,
 }
 
 /* Full-screen lyrics */
+@keyframes lyricsBackdropSwap {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lyricsBackdropDriftA {
+  0% {
+    transform: translate3d(-4%, -3%, 0) scale(1.34) rotate(-2deg);
+  }
+  100% {
+    transform: translate3d(4%, 3%, 0) scale(1.46) rotate(3deg);
+  }
+}
+
+@keyframes lyricsBackdropDriftB {
+  0% {
+    transform: translate3d(5%, -4%, 0) scale(1.42) rotate(5deg);
+  }
+  100% {
+    transform: translate3d(-5%, 4%, 0) scale(1.52) rotate(-4deg);
+  }
+}
+
 .lyrics-backdrop {
   position: absolute;
   inset: 0;
@@ -776,15 +844,41 @@ select,
   background: #101015;
 }
 
-.lyrics-backdrop img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transform: scale(1.3);
-  filter: blur(min(8vw, calc(var(--glass-blur-strong) * 1.65))) saturate(1.35);
+.lyrics-backdrop-stage {
+  position: absolute;
+  inset: 0;
+  animation: lyricsBackdropSwap 900ms var(--ease-apple) both;
 }
 
-[data-perf="light"] .lyrics-backdrop img {
+.lyrics-backdrop-img {
+  position: absolute;
+  inset: -10%;
+  width: 120%;
+  height: 120%;
+  object-fit: cover;
+  filter: blur(min(8vw, calc(var(--glass-blur-strong) * 1.65))) saturate(1.4);
+  will-change: transform;
+}
+
+.lyrics-backdrop-a {
+  animation: lyricsBackdropDriftA 26s ease-in-out infinite alternate;
+}
+
+.lyrics-backdrop-b {
+  opacity: 0.42;
+  mix-blend-mode: screen;
+  animation: lyricsBackdropDriftB 36s ease-in-out infinite alternate;
+}
+
+.lyrics-backdrop[data-playing="false"] .lyrics-backdrop-img {
+  animation-play-state: paused;
+}
+
+[data-perf="light"] .lyrics-backdrop-a {
+  filter: blur(44px) saturate(1.25);
+}
+
+[data-perf="light"] .lyrics-backdrop-b {
   display: none;
 }
 
@@ -813,7 +907,7 @@ select,
   color: rgb(255 255 255 / 0.22);
   overflow-wrap: anywhere;
   transform-origin: left center;
-  transition: color 260ms var(--ease-apple), transform 280ms var(--ease-apple);
+  transition: color 340ms var(--ease-apple), transform 420ms var(--ease-apple);
 }
 
 .lyric-line:dir(rtl) {

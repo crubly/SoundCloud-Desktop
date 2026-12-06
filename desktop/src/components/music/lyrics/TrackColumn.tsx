@@ -111,8 +111,14 @@ export const TrackColumn = React.memo(
             aria-label={t('track.viewArtwork')}
             className="group/art relative size-full cursor-pointer"
           >
-            <img src={artwork500} alt="" decoding="async" className="size-full object-cover" />
-            <span className="absolute inset-0 grid place-items-center bg-black/45 opacity-0 transition-opacity group-hover/art:opacity-100 group-focus-visible/art:opacity-100 motion-reduce:transition-none">
+            <img
+              key={artwork500}
+              src={artwork500}
+              alt=""
+              decoding="async"
+              className="size-full object-cover artwork-blur-swap"
+            />
+            <span className="absolute inset-0 grid place-items-center bg-black/45 opacity-0 transition-opacity duration-300 ease-[var(--ease-apple)] group-hover/art:opacity-100 group-focus-visible/art:opacity-100 motion-reduce:transition-none">
               <Eye size={24} className="text-white" />
             </span>
           </button>
@@ -133,7 +139,7 @@ export const TrackColumn = React.memo(
 
     const infoBlock = (
       <>
-        <div className="min-w-0 space-y-0.5">
+        <div key={track.urn} className="lyrics-content-enter min-w-0 space-y-0.5">
           <div className="flex min-w-0 items-center gap-2">
             <p className="text-lg font-semibold text-white/95 truncate">{displayTitle}</p>
             {track.access === 'preview' && (
