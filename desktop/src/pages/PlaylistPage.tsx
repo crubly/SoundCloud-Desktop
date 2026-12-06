@@ -294,7 +294,7 @@ const PublicPlaylistPage = React.memo(function PublicPlaylistPage({ urn }: { urn
 
         <MoreCrates
           curatorUrn={playlist.user.urn}
-          curatorName={playlist.user.username}
+          curatorName={playlist.user?.username ?? 'SoundCloud'}
           excludeUrn={playlist.urn}
         />
       </div>

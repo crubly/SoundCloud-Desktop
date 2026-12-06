@@ -55,7 +55,7 @@ function buildNp(): TrayNp {
   return {
     hasTrack: true,
     title: getDisplayTitle(tr),
-    artist: getArtistDisplay(tr).primary || tr.user.username,
+    artist: getArtistDisplay(tr).primary || tr.user?.username || '',
     artworkUrl: art(tr.artwork_url, 't200x200'),
     artworkLarge: art(tr.artwork_url, 't500x500'),
     isPlaying: s.isPlaying,

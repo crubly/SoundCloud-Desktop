@@ -531,7 +531,70 @@ impl ScCatalog {
         } else {
             format!("/playlists/{cache_key}")
         };
-        let value = self.get(&endpoint, &[]).await?;
+        let mut value = self.get(&endpoint, &[]).await?;
+        // Hydrate stub tracks returned by SC /playlists/{id} and /system-playlists/{urn}
+        if let Some(tracks) = value.get("tracks").and_then(|v| v.as_array()).cloned() {
+            let stub_ids: Vec<u64> = tracks
+                .iter()
+                .filter(|t| {
+                    t.get("title").and_then(|x| x.as_str()).is_none()
+                        || t.get("user").and_then(|x| x.as_object()).is_none()
+                })
+                .filter_map(|t| t.get("id").and_then(|x| x.as_u64()))
+                .collect();
+
+            let mut hydrated: HashMap<u64, Value> = HashMap::new();
+            for chunk in stub_ids.chunks(50) {
+                let csv = chunk
+                    .iter()
+                    .map(|id| id.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                if let Ok(Value::Array(items)) = self.get("/tracks", &[("ids", csv)]).await {
+                    for item in items {
+                        if let Some(id) = item.get("id").and_then(|x| x.as_u64()) {
+                            hydrated.insert(id, item);
+                        }
+                    }
+                }
+            }
+
+            let merged: Vec<Value> = tracks
+                .into_iter()
+                .filter_map(|t| {
+                    let has_meta = t.get("title").and_then(|x| x.as_str()).is_some()
+                        && t.get("user").and_then(|x| x.as_object()).is_some();
+                    if has_meta {
+                        return Some(t);
+                    }
+                    let id = t.get("id").and_then(|x| x.as_u64())?;
+                    let full = hydrated.remove(&id)?;
+                    if full.get("title").and_then(|x| x.as_str()).is_some()
+                        && full.get("user").and_then(|x| x.as_object()).is_some()
+                    {
+                        Some(full)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            if let Some(obj) = value.as_object_mut() {
+                obj.insert("tracks".to_string(), Value::Array(merged));
+            }
+        }
+        if value.get("user").and_then(|v| v.as_object()).is_none()
+            && let Some(obj) = value.as_object_mut()
+        {
+            obj.insert(
+                "user".to_string(),
+                json!({
+                    "id": 0,
+                    "urn": "soundcloud:users:0",
+                    "username": "SoundCloud",
+                    "avatar_url": Value::Null,
+                }),
+            );
+        }
         self.playlist_cache
             .lock()
             .await

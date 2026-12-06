@@ -74,7 +74,7 @@ export const PlaylistHero = React.memo(function PlaylistHero({
                 }
                 className="text-accent hover:underline cursor-pointer"
               >
-                {playlist.user.username}
+                {playlist.user?.username ?? 'SoundCloud'}
               </button>
             )}
             <span>·</span>

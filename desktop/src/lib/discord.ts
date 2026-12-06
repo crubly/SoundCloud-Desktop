@@ -60,7 +60,7 @@ async function updatePresence(track: Track, elapsedSecs: number) {
   const display = getArtistDisplay(track);
   const loop = usePlayerStore.getState().abLoop;
   const displayTitle = `${getDisplayTitle(track)}${loop?.b != null ? LOOPED_PART_SUFFIX : ''}`;
-  const artist = display.primary || track.user.username;
+  const artist = display.primary || track.user?.username || '';
 
   await enqueuePresence(async () => {
     try {

@@ -844,7 +844,7 @@ function updateMetadata(track: Track, durationSecs?: number) {
   const title = getDisplayTitle(track);
   invoke('audio_set_metadata', {
     title,
-    artist: display.primary || track.user.username,
+    artist: display.primary || track.user?.username || '',
     coverUrl: coverUrl || null,
     durationSecs: durationSecs ?? track.duration / 1000,
   }).catch(console.error);
