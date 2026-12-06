@@ -241,23 +241,77 @@ pub async fn transcode_to_m4a(
     }
 }
 
-/// Write `audio` (an m4a) to `dest`, optionally muxing in `cover` (JPEG/PNG
-/// bytes) as the file's attached picture. Audio is stream-copied — no quality
-/// loss. Atomic: renders to a temp beside `dest`, then renames.
-pub async fn export_with_cover(
+#[derive(Clone, Debug, Default)]
+pub struct ExportAudioOptions {
+    pub format: String,
+    pub speed: Option<f64>,
+    pub eq_gains: Option<Vec<f64>>,
+}
+
+impl ExportAudioOptions {
+    pub fn is_mp3(&self) -> bool {
+        self.format.eq_ignore_ascii_case("mp3")
+    }
+
+    pub fn has_dsp(&self) -> bool {
+        let has_speed = self.speed.is_some_and(|s| (s - 1.0).abs() > 0.005);
+        let has_eq = self
+            .eq_gains
+            .as_ref()
+            .is_some_and(|gains| gains.iter().any(|g| g.abs() > 0.05));
+        has_speed || has_eq
+    }
+}
+
+fn temp_sibling_ext(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+    dir.join(format!("{stem}.{}.part.{ext}", nonce()))
+}
+
+fn build_audio_filters(opts: &ExportAudioOptions) -> Vec<String> {
+    let mut filters = Vec::new();
+    if let Some(speed) = opts.speed
+        && (speed - 1.0).abs() > 0.005
+    {
+        let clamped = speed.clamp(0.25, 4.0);
+        filters.push(format!(
+            "aresample=44100,asetrate={:.2},aresample=44100",
+            44100.0 * clamped
+        ));
+    }
+    if let Some(ref gains) = opts.eq_gains {
+        const FREQS: [u32; 10] = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+        let mut eq_added = false;
+        for (&freq, &gain) in FREQS.iter().zip(gains.iter()) {
+            if gain.abs() > 0.05 {
+                let g = gain.clamp(-12.0, 12.0);
+                filters.push(format!("equalizer=f={freq}:t=q:w=1.41:g={g:.2}"));
+                eq_added = true;
+            }
+        }
+        if eq_added {
+            filters.push("alimiter=limit=0.98:attack=5:release=50".to_string());
+        }
+    }
+    filters
+}
+
+/// Write `audio` to `dest` in M4A or MP3 format, optionally applying speed/pitch
+/// + 10-band EQ filters and muxing `cover` as attached picture.
+pub async fn export_with_options(
     ffmpeg: &Path,
     audio: &Path,
     cover: Option<&[u8]>,
     dest: &Path,
+    opts: &ExportAudioOptions,
 ) -> Result<(), String> {
     let dest_dir = dest.parent().ok_or("export: dest has no parent dir")?;
     let stem = dest
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("export");
-    let tmp = temp_sibling(dest_dir, stem);
+    let fmt = if opts.is_mp3() { "mp3" } else { "m4a" };
+    let tmp = temp_sibling_ext(dest_dir, stem, fmt);
 
-    // The cover is staged next to the temp so ffmpeg can read it as a 2nd input.
     let cover_tmp = match cover {
         Some(bytes) if !bytes.is_empty() => {
             let p = dest_dir.join(format!("{stem}.{}.cover", nonce()));
@@ -270,25 +324,68 @@ pub async fn export_with_cover(
         _ => None,
     };
 
+    let filters = build_audio_filters(opts);
     let mut cmd = base_command(ffmpeg);
     cmd.arg("-i").arg(audio);
     if let Some(ref cover_path) = cover_tmp {
-        cmd.arg("-i").arg(cover_path).args([
-            "-map",
-            "0:a",
-            "-map",
-            "1:v",
-            "-c:a",
-            "copy",
-            "-c:v",
-            "copy",
-            "-disposition:v:0",
-            "attached_pic",
-            "-movflags",
-            "+faststart",
-        ]);
+        cmd.arg("-i").arg(cover_path);
+    }
+    if !filters.is_empty() {
+        cmd.args(["-af", &filters.join(",")]);
+    }
+
+    if fmt == "mp3" {
+        if cover_tmp.is_some() {
+            cmd.args([
+                "-map",
+                "0:a",
+                "-map",
+                "1:v",
+                "-c:a",
+                "libmp3lame",
+                "-b:a",
+                "320k",
+                "-id3v2_version",
+                "3",
+                "-c:v",
+                "mjpeg",
+                "-disposition:v:0",
+                "attached_pic",
+            ]);
+        } else {
+            cmd.args([
+                "-map",
+                "0:a",
+                "-c:a",
+                "libmp3lame",
+                "-b:a",
+                "320k",
+                "-id3v2_version",
+                "3",
+            ]);
+        }
     } else {
-        cmd.args(["-map", "0:a", "-c:a", "copy", "-movflags", "+faststart"]);
+        let audio_codec: &[&str] = if filters.is_empty() {
+            &["-c:a", "copy"]
+        } else {
+            &["-c:a", "aac", "-b:a", "256k"]
+        };
+        if cover_tmp.is_some() {
+            cmd.args(["-map", "0:a", "-map", "1:v"])
+                .args(audio_codec)
+                .args([
+                    "-c:v",
+                    "copy",
+                    "-disposition:v:0",
+                    "attached_pic",
+                    "-movflags",
+                    "+faststart",
+                ]);
+        } else {
+            cmd.args(["-map", "0:a"])
+                .args(audio_codec)
+                .args(["-movflags", "+faststart"]);
+        }
     }
     cmd.arg(&tmp);
 
@@ -303,20 +400,30 @@ pub async fn export_with_cover(
 
     match tokio::fs::rename(&tmp, dest).await {
         Ok(()) => Ok(()),
-        Err(rename_err) => {
-            // Cross-device dest (rare) — fall back to copy+remove.
-            match tokio::fs::copy(&tmp, dest).await {
-                Ok(_) => {
-                    tokio::fs::remove_file(&tmp).await.ok();
-                    Ok(())
-                }
-                Err(copy_err) => {
-                    tokio::fs::remove_file(&tmp).await.ok();
-                    Err(format!("commit export: {rename_err}; {copy_err}"))
-                }
+        Err(rename_err) => match tokio::fs::copy(&tmp, dest).await {
+            Ok(_) => {
+                tokio::fs::remove_file(&tmp).await.ok();
+                Ok(())
             }
-        }
+            Err(copy_err) => {
+                tokio::fs::remove_file(&tmp).await.ok();
+                Err(format!("commit export: {rename_err}; {copy_err}"))
+            }
+        },
     }
+}
+
+/// Write `audio` (an m4a) to `dest`, optionally muxing in `cover` (JPEG/PNG
+/// bytes) as the file's attached picture. Audio is stream-copied — no quality
+/// loss. Atomic: renders to a temp beside `dest`, then renames.
+#[allow(dead_code)]
+pub async fn export_with_cover(
+    ffmpeg: &Path,
+    audio: &Path,
+    cover: Option<&[u8]>,
+    dest: &Path,
+) -> Result<(), String> {
+    export_with_options(ffmpeg, audio, cover, dest, &ExportAudioOptions::default()).await
 }
 
 /// Probe a media file's duration in milliseconds via ffmpeg's `Duration:` line.

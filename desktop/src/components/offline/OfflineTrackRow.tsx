@@ -2,8 +2,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'sonner';
-import { downloadTrack } from '../../lib/cache';
+import { DownloadTrackModal } from '../music/DownloadTrackModal';
 import { art, dur, formatBytes } from '../../lib/formatters';
 import {
   ArrowDownToLine,
@@ -74,7 +73,7 @@ export const OfflineTrackRow = React.memo(function OfflineTrackRow({
 }: OfflineRowProps) {
   const { t } = useTranslation();
   const perf = usePerfMode();
-  const [saving, setSaving] = useState(false);
+  const [saveModalOpen, setSaveModalOpen] = useState(false);
   const isCurrent = usePlayerStore((s) => s.currentTrack?.urn === entry.urn);
   const { track, inv } = entry;
   const display = useTrackDisplay(track);
@@ -83,22 +82,6 @@ export const OfflineTrackRow = React.memo(function OfflineTrackRow({
   const downloading = downloadProgress !== undefined;
   const truncated = isTruncated(inv);
   const artwork = art(track.artwork_url, 't200x200');
-
-  const save = async () => {
-    if (saving) return;
-    setSaving(true);
-    try {
-      await downloadTrack(track.urn, display.artistLine || track.user.username, display.title, {
-        artworkUrl: track.artwork_url,
-        durationMs: track.duration,
-      });
-      toast.success(t('track.downloaded'));
-    } catch (e: unknown) {
-      if (!(e instanceof Error && e.message === 'cancelled')) toast.error(String(e));
-    } finally {
-      setSaving(false);
-    }
-  };
 
   return (
     <div
@@ -259,14 +242,18 @@ export const OfflineTrackRow = React.memo(function OfflineTrackRow({
         )}
         <button
           type="button"
-          onClick={save}
-          disabled={saving}
+          onClick={() => setSaveModalOpen(true)}
           title={t('offline.actSave')}
           aria-label={t('offline.actSave')}
-          className="flex size-[29px] cursor-pointer items-center justify-center rounded-[9px] border border-white/[0.12] bg-white/[0.05] text-white/55 transition-colors hover:border-white/[0.25] hover:text-white/90 disabled:opacity-40"
+          className="flex size-[29px] cursor-pointer items-center justify-center rounded-[9px] border border-white/[0.12] bg-white/[0.05] text-white/55 transition-colors hover:border-white/[0.25] hover:text-white/90"
         >
-          {saving ? <Loader2 size={13} className="animate-spin" /> : <FileDown size={13} />}
+          <FileDown size={13} />
         </button>
+        <DownloadTrackModal
+          track={track}
+          open={saveModalOpen}
+          onOpenChange={setSaveModalOpen}
+        />
         {cached && (
           <button
             type="button"

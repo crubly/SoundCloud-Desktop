@@ -1463,12 +1463,13 @@ impl TrackCacheState {
 
     /// Download-to-file: prefer the clean m4a cache, transcode raw bytes when
     /// only those exist, else fetch from streaming — then write `dest_path`
-    /// (m4a) with the cover art embedded when ffmpeg is available.
+    /// in M4A/MP3 with optional speed/pitch/EQ DSP and embedded cover art.
     pub async fn export_track(
         &self,
         req: CacheRequest<'_>,
         dest_path: String,
         cover_url: Option<String>,
+        options: transcode::ExportAudioOptions,
     ) -> Result<String, String> {
         let urn = req.urn.to_string();
         let dest = PathBuf::from(&dest_path);
@@ -1481,24 +1482,35 @@ impl TrackCacheState {
             if let Some(clean) = self.ensure_clean_for_export(&urn, &ffmpeg).await {
                 source_path = clean;
             }
-            if self.is_clean_path(&source_path) {
+            if self.is_clean_path(&source_path) || options.is_mp3() || options.has_dsp() {
                 let cover = match cover_url {
                     Some(u) if !u.is_empty() => self.fetch_cover(&u).await,
                     _ => None,
                 };
-                match transcode::export_with_cover(&ffmpeg, &source_path, cover.as_deref(), &dest)
-                    .await
+                match transcode::export_with_options(
+                    &ffmpeg,
+                    &source_path,
+                    cover.as_deref(),
+                    &dest,
+                    &options,
+                )
+                .await
                 {
                     Ok(()) => return Ok(dest_path),
                     Err(e) if cover.is_some() => {
                         // A bad cover shouldn't sink the download — retry artless.
                         eprintln!("[TrackCache] export with cover failed ({e}), retrying without");
-                        transcode::export_with_cover(&ffmpeg, &source_path, None, &dest).await?;
+                        transcode::export_with_options(&ffmpeg, &source_path, None, &dest, &options)
+                            .await?;
                         return Ok(dest_path);
                     }
                     Err(e) => return Err(e),
                 }
             }
+        }
+
+        if options.is_mp3() || options.has_dsp() {
+            return Err("Audio transcoder (ffmpeg) is required for MP3 or audio effects export".into());
         }
 
         // No clean m4a available (ffmpeg unavailable, or the transcode failed /

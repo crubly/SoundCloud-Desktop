@@ -1,22 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import { type Aura, auraRgba } from '../../lib/aura';
-import { Calendar, Globe, Sparkles } from '../../lib/icons';
+import { art, fc } from '../../lib/formatters';
+import { User } from '../../lib/icons';
 import { likedTracksCount } from '../../lib/likes';
-import { usePerfMode } from '../../lib/perf';
 import { CopyLinkButton } from '../ui/CopyLinkButton';
-import { GlassHeroPanel } from '../ui/GlassHeroPanel';
-import { AuraPicker } from './AuraPicker';
-import { AvatarArtifact } from './AvatarArtifact';
 import { FollowBtn } from './FollowBtn';
-import { StatOrb } from './StatOrb';
-import { getWebIcon, InfoChip, ProChip, VerifiedBadge } from './UserChips';
-
-function dateFormattedLong(dateStr: string | null | undefined) {
-  if (!dateStr) return null;
-  const d = new Date(dateStr.replace(/\//g, '-').replace(' +0000', 'Z'));
-  if (Number.isNaN(d.getTime()) || d.getFullYear() <= 1970) return null;
-  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'long' });
-}
+import { getWebIcon, VerifiedBadge } from './UserChips';
+import type { Aura } from '../../lib/aura';
 
 interface IdentityHubProps {
   user: {
@@ -26,9 +15,7 @@ interface IdentityHubProps {
     description?: string | null;
     avatar_url?: string | null;
     permalink_url?: string | null;
-    plan?: string | null;
     verified?: boolean;
-    created_at?: string | null;
     city?: string | null;
     country_code?: string | null;
     followers_count?: number | null;
@@ -37,177 +24,97 @@ interface IdentityHubProps {
     public_favorites_count?: number | null;
     likes_count?: number | null;
   };
-  hasStar: boolean;
   webProfiles:
     | Array<{ id: number | string; url: string; service: string; title: string }>
     | undefined;
   aura: Aura;
   isOwnProfile: boolean;
-  customHex: string;
-  onPickAura: (a: Aura) => void;
-  onPickCustom: (hex: string) => void;
 }
 
-export function IdentityHub({
-  user,
-  hasStar,
-  webProfiles,
-  aura,
-  isOwnProfile,
-  customHex,
-  onPickAura,
-  onPickCustom,
-}: IdentityHubProps) {
+export function IdentityHub({ user, webProfiles, aura, isOwnProfile }: IdentityHubProps) {
   const { t } = useTranslation();
-  const perf = usePerfMode();
-  const cpB = perf.blur(20);
-  const lb = perf.blur(16);
-  const formattedDate = dateFormattedLong(user.created_at);
+  const avatarUrl = art(user.avatar_url, 't500x500');
   const country = [user.city, user.country_code].filter(Boolean).join(', ');
+  const likesCount = likedTracksCount(user);
+
+  const metaParts: string[] = [];
+  if (user.followers_count != null) {
+    metaParts.push(`${fc(user.followers_count)} ${t('user.followers').toLowerCase()}`);
+  }
+  if (user.followings_count != null) {
+    metaParts.push(`${fc(user.followings_count)} ${t('user.following').toLowerCase()}`);
+  }
+  if (user.track_count != null) {
+    metaParts.push(`${fc(user.track_count)} ${t('user.tracks').toLowerCase()}`);
+  }
+  if (likesCount != null) {
+    metaParts.push(`${fc(likesCount)} ${t('user.likes').toLowerCase()}`);
+  }
+  if (country) {
+    metaParts.push(country);
+  }
 
   return (
-    <GlassHeroPanel hasStar={hasStar} aura={aura}>
-      <div className="relative p-6 md:p-10 flex flex-col lg:flex-row gap-8 lg:gap-10 items-center lg:items-stretch">
-        <AvatarArtifact
-          username={user.username}
-          avatarUrl={user.avatar_url}
-          hasStar={hasStar}
-          aura={aura}
-        />
+    <div className="flex flex-col sm:flex-row items-center sm:items-end gap-7 pb-2">
+      <div className="w-[152px] h-[152px] sm:w-[168px] sm:h-[168px] shrink-0 rounded-full overflow-hidden bg-white/[0.06] ring-1 ring-white/[0.12] shadow-[0_20px_50px_rgba(0,0,0,0.65)] flex items-center justify-center">
+        {avatarUrl ? (
+          <img
+            src={avatarUrl}
+            alt={user.username}
+            className="w-full h-full object-cover"
+            decoding="async"
+          />
+        ) : (
+          <User size={48} className="text-white/25" />
+        )}
+      </div>
 
-        <div className="flex-1 min-w-0 flex flex-col justify-between gap-5 text-center lg:text-left">
-          <div className="flex flex-wrap items-center gap-2 justify-center lg:justify-start">
-            {user.verified && <VerifiedBadge title={t('user.verifiedArtist')} />}
-            {user.plan && user.plan !== 'Free' && <ProChip plan={user.plan} />}
-            {formattedDate && <InfoChip icon={<Calendar size={11} />}>{formattedDate}</InfoChip>}
-            {country && <InfoChip icon={<Globe size={11} />}>{country}</InfoChip>}
-            {isOwnProfile && (
-              <InfoChip icon={<Sparkles size={11} />}>{t('user.publicProfile')}</InfoChip>
-            )}
-          </div>
+      <div className="flex-1 min-w-0 flex flex-col gap-2 text-center sm:text-left">
+        <div className="flex items-center justify-center sm:justify-start gap-2.5 min-w-0">
+          <h1 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-white leading-tight truncate">
+            {user.username}
+          </h1>
+          {user.verified && <VerifiedBadge title={t('user.verifiedArtist')} />}
+        </div>
 
-          <div className="flex flex-col items-center lg:items-start gap-3">
-            <h1
-              className="text-5xl md:text-7xl font-black leading-[0.85] tracking-tighter break-words max-w-full"
-              style={
-                hasStar
-                  ? {
-                      background: aura.nameGradient,
-                      backgroundSize: '200% auto',
-                      WebkitBackgroundClip: 'text',
-                      WebkitTextFillColor: 'transparent',
-                      backgroundClip: 'text',
-                      animation: perf.idleAnim ? 'prismatic-shift 6s linear infinite' : undefined,
-                      filter: 'drop-shadow(0 8px 24px rgba(0,0,0,0.5))',
-                    }
-                  : { color: '#fff', textShadow: '0 8px 24px rgba(0,0,0,0.5)' }
-              }
-            >
-              {user.username}
-            </h1>
+        {metaParts.length > 0 && (
+          <p className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-1 text-[13px] font-medium text-white/55 tabular-nums">
+            {metaParts.map((part, idx) => (
+              <span key={part} className="inline-flex items-center gap-2">
+                {idx > 0 && <span className="text-white/25">·</span>}
+                <span>{part}</span>
+              </span>
+            ))}
+          </p>
+        )}
 
-            {user.full_name && user.full_name !== user.username && (
-              <p className="text-[13px] text-white/40 font-medium">{user.full_name}</p>
-            )}
-          </div>
+        {user.description && (
+          <p className="selectable text-[13px] text-white/45 line-clamp-2 max-w-xl leading-relaxed mx-auto sm:mx-0">
+            {user.description}
+          </p>
+        )}
 
-          {user.description && (
-            <p className="selectable text-[14px] md:text-[15px] text-white/65 leading-relaxed max-w-2xl line-clamp-3 hover:line-clamp-none transition-all duration-700 cursor-help">
-              {user.description}
-            </p>
-          )}
-
-          {webProfiles && webProfiles.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 justify-center lg:justify-start">
-              {webProfiles.map((link) => (
-                <a
-                  key={link.id}
-                  href={link.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-semibold text-white/55 hover:text-white transition-all duration-300 hover:scale-105"
-                  style={{
-                    background: lb > 0 ? 'rgba(255,255,255,0.04)' : 'rgba(28,28,32,0.85)',
-                    border: '0.5px solid rgba(255,255,255,0.08)',
-                    backdropFilter: lb > 0 ? `blur(${lb}px)` : undefined,
-                    WebkitBackdropFilter: lb > 0 ? `blur(${lb}px)` : undefined,
-                  }}
-                >
-                  <span className="text-white/45">{getWebIcon(link.service)}</span>
-                  <span className="truncate max-w-[160px]">{link.title}</span>
-                </a>
-              ))}
+        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1.5">
+          {!isOwnProfile && <FollowBtn userUrn={user.urn} aura={aura} />}
+          {user.permalink_url && (
+            <div className="inline-flex items-center rounded-[var(--radius-ui)] border border-white/[0.08] bg-white/[0.04]">
+              <CopyLinkButton url={user.permalink_url} />
             </div>
           )}
-
-          <div className="flex flex-wrap items-center gap-3 pt-1 justify-center lg:justify-start">
-            {!isOwnProfile && <FollowBtn userUrn={user.urn} aura={aura} />}
-            {user.permalink_url && (
-              <div
-                className="h-11 px-1 inline-flex items-center rounded-full"
-                style={{
-                  background: cpB > 0 ? 'rgba(255,255,255,0.04)' : 'rgba(28,28,32,0.85)',
-                  border: '0.5px solid rgba(255,255,255,0.08)',
-                  backdropFilter: cpB > 0 ? `blur(${cpB}px)` : undefined,
-                  WebkitBackdropFilter: cpB > 0 ? `blur(${cpB}px)` : undefined,
-                }}
-              >
-                <CopyLinkButton url={user.permalink_url} />
-              </div>
-            )}
-            {hasStar && isOwnProfile && (
-              <AuraPicker
-                aura={aura}
-                onPickAura={onPickAura}
-                customHex={customHex}
-                onPickCustom={onPickCustom}
-              />
-            )}
-          </div>
-        </div>
-
-        <div className="hidden xl:flex flex-col gap-3 self-stretch min-w-[160px]">
-          <StatOrb
-            value={user.followers_count}
-            label={t('user.followers')}
-            accent={auraRgba(aura, 0.2)}
-          />
-          <StatOrb
-            value={user.followings_count}
-            label={t('user.following')}
-            accent={auraRgba(aura, 0.16)}
-          />
-          <StatOrb
-            value={user.track_count}
-            label={t('user.tracks')}
-            accent={auraRgba(aura, 0.14)}
-          />
-          <StatOrb
-            value={likedTracksCount(user)}
-            label={t('user.likes')}
-            accent={auraRgba(aura, 0.12)}
-          />
+          {webProfiles?.map((link) => (
+            <a
+              key={link.id}
+              href={link.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-[var(--radius-ui)] border border-white/[0.07] bg-white/[0.03] px-2.5 py-1.5 text-[11.5px] font-medium text-white/60 transition-colors hover:text-white hover:bg-white/[0.07]"
+            >
+              <span className="text-white/45">{getWebIcon(link.service)}</span>
+              <span className="truncate max-w-[140px]">{link.title}</span>
+            </a>
+          ))}
         </div>
       </div>
-
-      <div className="xl:hidden flex flex-wrap gap-2 px-6 md:px-10 pb-6 md:pb-8 justify-center lg:justify-start">
-        <StatOrb
-          value={user.followers_count}
-          label={t('user.followers')}
-          accent={auraRgba(aura, 0.2)}
-        />
-        <StatOrb
-          value={user.followings_count}
-          label={t('user.following')}
-          accent={auraRgba(aura, 0.16)}
-        />
-        <StatOrb value={user.track_count} label={t('user.tracks')} accent={auraRgba(aura, 0.14)} />
-        <StatOrb
-          value={likedTracksCount(user)}
-          label={t('user.likes')}
-          accent={auraRgba(aura, 0.12)}
-        />
-      </div>
-    </GlassHeroPanel>
+    </div>
   );
 }

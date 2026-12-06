@@ -77,13 +77,23 @@ pub async fn track_ensure_cached(
         .await
 }
 
+#[derive(serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportOptionsPayload {
+    pub format: Option<String>,
+    pub speed: Option<f64>,
+    pub eq_gains: Option<Vec<f64>>,
+}
+
 /// Download-to-file. Pulls from the clean m4a cache, transcoding raw bytes or
-/// fetching from streaming as needed, and embeds `cover_url` when possible.
+/// fetching from streaming as needed, applies optional speed/EQ DSP and format,
+/// and embeds `cover_url` when possible.
 #[tauri::command]
 pub async fn track_export(
     request: EnsureCachedRequest,
     dest_path: String,
     cover_url: Option<String>,
+    options: Option<ExportOptionsPayload>,
     state: State<'_, TrackCacheState>,
 ) -> Result<String, String> {
     let fallback_urls = request
@@ -91,6 +101,7 @@ pub async fn track_export(
         .ok_or_else(|| "no stream URL provided".to_string())?;
     let storage_urls = request.storage_urls.unwrap_or_default();
     let download_urls = request.download_urls.unwrap_or_default();
+    let opts = options.unwrap_or_default();
     state
         .export_track(
             CacheRequest {
@@ -105,6 +116,11 @@ pub async fn track_export(
             },
             dest_path,
             cover_url,
+            super::transcode::ExportAudioOptions {
+                format: opts.format.unwrap_or_else(|| "m4a".to_string()),
+                speed: opts.speed,
+                eq_gains: opts.eq_gains,
+            },
         )
         .await
 }

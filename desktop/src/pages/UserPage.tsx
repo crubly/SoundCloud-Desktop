@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
-import { AuraField } from '../components/user/AuraField';
 import { IdentityHub } from '../components/user/IdentityHub';
-import { USER_PAGE_KEYFRAMES } from '../components/user/keyframes';
-import { TabDock, type TabId } from '../components/user/TabDock';
+import type { TabId } from '../components/user/TabDock';
 import { UserSearchBox } from '../components/user/UserSearchBox';
 import {
   UserConnectionsTab,
@@ -16,11 +14,10 @@ import {
   UserTracksTab,
 } from '../components/user/UserTabs';
 import { useEditableUserAura, useUserAura } from '../components/user/useUserAura';
-import { useUser, useUserSubscription, useUserWebProfiles } from '../lib/hooks';
+import { fc } from '../lib/formatters';
+import { useUser, useUserWebProfiles } from '../lib/hooks';
 import { Loader2 } from '../lib/icons';
 import { likedTracksCount } from '../lib/likes';
-import { usePerfMode } from '../lib/perf';
-import { useSubscription } from '../lib/subscription';
 import { useAuthStore } from '../stores/auth';
 
 /**
@@ -40,7 +37,6 @@ function searchableScopeLabelKey(tab: TabId): string {
 export function UserPage() {
   const { urn } = useParams<{ urn: string }>();
   const { t } = useTranslation();
-  const perf = usePerfMode();
   const currentUser = useAuthStore((s) => s.user);
 
   const [activeTab, setActiveTab] = useState<TabId>('popular');
@@ -68,15 +64,10 @@ export function UserPage() {
 
   const isOwnProfile = !!user && currentUser?.urn === user.urn;
 
-  const { data: myStar = false } = useSubscription(isOwnProfile);
-  const { data: otherStar = false } = useUserSubscription(!isOwnProfile && urn ? urn : undefined);
-  const hasStar = isOwnProfile ? myStar : otherStar;
-
-  const readonly = useUserAura(urn, hasStar && !isOwnProfile);
-  const editable = useEditableUserAura(urn, hasStar && isOwnProfile);
+  const readonly = useUserAura(urn, false);
+  const editable = useEditableUserAura(urn, false);
 
   const aura = isOwnProfile ? editable.aura : readonly.aura;
-  const customHex = isOwnProfile ? editable.customHex : readonly.customHex;
 
   const tabs = useMemo(() => {
     if (!user) return [] as const;
@@ -99,53 +90,49 @@ export function UserPage() {
   }
 
   return (
-    <>
-      <style>{USER_PAGE_KEYFRAMES}</style>
-      <div className="relative w-full min-h-screen">
-        <AuraField aura={aura} isStar={hasStar} />
+    <div className="relative w-full min-h-screen">
+      <div className="relative z-10 w-full max-w-[1480px] mx-auto px-4 md:px-8 pt-8 md:pt-12 pb-32">
+        <IdentityHub
+          user={user}
+          webProfiles={webProfiles}
+          aura={aura}
+          isOwnProfile={isOwnProfile}
+        />
 
-        <div
-          className="relative z-10 w-full max-w-[1480px] mx-auto px-4 md:px-8 pt-10 md:pt-16 pb-32"
-          style={{ isolation: 'isolate' }}
-        >
-          <IdentityHub
-            user={user}
-            hasStar={hasStar}
-            webProfiles={webProfiles}
-            aura={aura}
-            isOwnProfile={isOwnProfile}
-            customHex={customHex}
-            onPickAura={editable.onPickAura}
-            onPickCustom={editable.onPickCustom}
-          />
-
-          <div className="mt-10 mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <TabDock tabs={tabs} active={activeTab} onChange={setActiveTab} aura={aura} />
-            <div className="md:max-w-sm md:w-80 w-full">
-              <UserSearchBox
-                value={searchInput}
-                onChange={setSearchInput}
-                scopeLabel={t(`user.${searchableScopeLabelKey(activeTab)}`)}
-                disabled={!isSearchableScope(activeTab)}
-              />
-            </div>
+        <div className="mt-8 mb-5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div className="inline-flex items-center gap-1 p-1 rounded-[var(--radius-ui)] bg-white/[0.04] border border-white/[0.07] overflow-x-auto max-w-full [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
+            {tabs.map((tab) => {
+              const isActive = tab.id === activeTab;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-ui)] text-[12.5px] font-medium whitespace-nowrap transition-colors duration-200 cursor-pointer ${
+                    isActive
+                      ? 'bg-white/[0.11] text-white'
+                      : 'text-white/55 hover:text-white/85'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {tab.count != null && (
+                    <span className="text-[11px] tabular-nums text-white/35">{fc(tab.count)}</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
+          <div className="md:max-w-sm md:w-72 w-full">
+            <UserSearchBox
+              value={searchInput}
+              onChange={setSearchInput}
+              scopeLabel={t(`user.${searchableScopeLabelKey(activeTab)}`)}
+              disabled={!isSearchableScope(activeTab)}
+            />
+          </div>
+        </div>
 
-          <div
-            className="rounded-[var(--radius-ui)] p-3 md:p-5"
-            style={{
-              background:
-                perf.blur(28) > 0
-                  ? 'linear-gradient(180deg, rgba(255,255,255,0.035) 0%, rgba(255,255,255,0.015) 100%)'
-                  : 'rgba(18,18,22,0.85)',
-              backdropFilter:
-                perf.blur(28) > 0 ? `blur(${perf.blur(28)}px) saturate(160%)` : undefined,
-              WebkitBackdropFilter:
-                perf.blur(28) > 0 ? `blur(${perf.blur(28)}px) saturate(160%)` : undefined,
-              boxShadow:
-                '0 30px 80px rgba(0,0,0,0.30), inset 0 0 0 1px rgba(255,255,255,0.06), inset 0 1px 0 rgba(255,255,255,0.05)',
-            }}
-          >
+        <div className="rounded-[var(--radius-ui)] border border-white/[0.06] bg-white/[0.02] p-2 md:p-4">
             {(() => {
               const searching = !!debouncedSearch && isSearchableScope(activeTab);
               if (searching && (activeTab === 'tracks' || activeTab === 'popular')) {
@@ -164,9 +151,8 @@ export function UserPage() {
                 return <UserConnectionsTab urn={urn!} mode="followings" />;
               return null;
             })()}
-          </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }

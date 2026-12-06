@@ -310,10 +310,13 @@ export interface DownloadTrackOptions {
   artworkUrl?: string | null;
   /** Track length in milliseconds (API `duration`). */
   durationMs?: number;
+  format?: 'm4a' | 'mp3';
+  speed?: number;
+  eqGains?: number[];
 }
 
-/** Download-to-file: writes a clean m4a (transcoding/fetching as needed) with
- *  the cover art embedded. Rust resolves the clean cache → raw cache → stream. */
+/** Download-to-file: writes M4A or MP3 (with optional speed/pitch + EQ DSP and
+ *  cover art embedded). Rust resolves the clean cache → raw cache → stream. */
 export async function downloadTrack(
   urn: string,
   artist: string,
@@ -322,11 +325,12 @@ export async function downloadTrack(
 ): Promise<string> {
   const { save } = await import('@tauri-apps/plugin-dialog');
 
-  const filename = sanitizeFilename(`${artist} - ${title}.m4a`);
+  const ext = options.format === 'mp3' ? 'mp3' : 'm4a';
+  const filename = sanitizeFilename(`${artist} - ${title}.${ext}`);
 
   const dest = await save({
     defaultPath: filename,
-    filters: [{ name: 'Audio', extensions: ['m4a'] }],
+    filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
   });
   if (!dest) throw new Error('cancelled');
 
@@ -336,5 +340,10 @@ export async function downloadTrack(
     request,
     destPath: dest,
     coverUrl: coverSourceUrl(options.artworkUrl),
+    options: {
+      format: ext,
+      speed: options.speed,
+      eqGains: options.eqGains,
+    },
   });
 }

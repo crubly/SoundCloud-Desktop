@@ -1,21 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'sonner';
-import { downloadTrack } from '../../lib/cache';
 import { fc } from '../../lib/formatters';
 import {
   Check,
   Download,
   Heart,
   LinkIcon,
-  Loader2,
   pauseCurrent16,
   playCurrent16,
 } from '../../lib/icons';
 import { optimisticToggleLike, setLikedUrn, useLiked } from '../../lib/likes';
-import { getTrackDisplay } from '../../lib/track-display';
 import type { Track } from '../../stores/player';
+import { DownloadTrackModal } from '../music/DownloadTrackModal';
 
 const EngagementChip = React.memo(function EngagementChip({
   active,
@@ -113,37 +110,21 @@ export const CopyIconAction = React.memo(function CopyIconAction({ url }: { url?
 
 export const DownloadButton = React.memo(({ track }: { track: Track }) => {
   const { t } = useTranslation();
-  const [loading, setLoading] = useState(false);
-
-  const download = async () => {
-    if (loading) return;
-    setLoading(true);
-    try {
-      const display = getTrackDisplay(track);
-      await downloadTrack(track.urn, display.artistLine || track.user.username, display.title, {
-        artworkUrl: track.artwork_url,
-        durationMs: track.duration,
-      });
-      toast.success(t('track.downloaded'));
-    } catch (e: unknown) {
-      if (e instanceof Error && e.message === 'cancelled') return;
-      toast.error(String(e));
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [open, setOpen] = useState(false);
 
   return (
-    <button
-      type="button"
-      onClick={download}
-      disabled={loading}
-      title={t('track.download')}
-      aria-label={t('track.download')}
-      className="inline-flex items-center justify-center size-10 rounded-lg text-white/60 hover:text-white/95 hover:bg-white/[0.07] transition-colors active:scale-95 cursor-pointer disabled:opacity-50"
-    >
-      {loading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        title={t('track.download')}
+        aria-label={t('track.download')}
+        className="inline-flex items-center justify-center size-10 rounded-lg text-white/60 hover:text-white/95 hover:bg-white/[0.07] transition-colors active:scale-95 cursor-pointer"
+      >
+        <Download size={16} />
+      </button>
+      <DownloadTrackModal track={track} open={open} onOpenChange={setOpen} />
+    </>
   );
 });
 
