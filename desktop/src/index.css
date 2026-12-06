@@ -810,10 +810,10 @@ select,
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.025em;
-  color: rgb(255 255 255 / 0.44);
+  color: rgb(255 255 255 / 0.22);
   overflow-wrap: anywhere;
   transform-origin: left center;
-  transition: color 200ms ease, transform 240ms var(--ease-apple);
+  transition: color 260ms var(--ease-apple), transform 280ms var(--ease-apple);
 }
 
 .lyric-line:dir(rtl) {
@@ -825,7 +825,7 @@ button.lyric-line {
 }
 
 button.lyric-line:hover {
-  color: rgb(255 255 255 / 0.85);
+  color: rgb(255 255 255 / 0.8);
 }
 
 button.lyric-line:focus-visible {
@@ -864,16 +864,8 @@ button.lyric-line:focus-visible {
   white-space: pre-wrap;
 }
 
-.lyric-line:is([data-state="next"], [data-state="past"]):not(:hover, :focus-visible) .lyric-fill {
-  filter: blur(calc(var(--glass-blur-soft) / 22));
-}
-
-[data-perf="light"] .lyric-fill {
-  filter: none;
-}
-
 .lyric-line:is([data-state="next-near"], [data-state="past-near"]) {
-  color: rgb(255 255 255 / 0.63);
+  color: rgb(255 255 255 / 0.34);
 }
 
 .lyric-word {
@@ -883,8 +875,9 @@ button.lyric-line:focus-visible {
 
 .lyric-line[data-state="active"] .lyric-char,
 .lyric-line[data-state="hold"] .lyric-char {
-  color: rgb(255 255 255 / calc(0.76 + 0.24 * var(--char-progress, 0)));
-  transition: color 90ms linear;
+  color: rgb(255 255 255 / calc(0.42 + 0.58 * var(--char-progress, 0)));
+  text-shadow: 0 0 22px rgb(255 255 255 / calc(0.28 * var(--char-progress, 0)));
+  transition: color 90ms linear, text-shadow 120ms linear;
 }
 
 .lyrics-paused .lyric-char {
