@@ -298,12 +298,19 @@ export function fetchAllLikedTracks(
 
   const promise = (async () => {
     const all: Track[] = [];
-    for (let page = 0; ; page++) {
+    const seen = new Set<string>();
+    for (let page = 1; ; page++) {
       const data = await api<TrackPage>(pagedUrl('/me/likes/tracks', page, pageSize));
-      for (const t of data.collection) all.push(t);
+      let added = 0;
+      for (const t of data.collection) {
+        if (!t?.urn || seen.has(t.urn)) continue;
+        seen.add(t.urn);
+        all.push(t);
+        added++;
+      }
       void rememberTracks(data.collection);
       onPage?.(data.collection);
-      if (!data.has_more) break;
+      if (!data.has_more || added === 0 || page >= 30) break;
     }
     void rememberLikedTracks(all);
     return all;
@@ -327,12 +334,19 @@ export function invalidateAllLikesCache() {
 export function fetchAllPlaylistTracks(playlistUrn: string, pageSize = 200): Promise<Track[]> {
   return (async () => {
     const all: Track[] = [];
+    const seen = new Set<string>();
     const base = `/playlists/${encodeURIComponent(playlistUrn)}/tracks`;
-    for (let page = 0; ; page++) {
+    for (let page = 1; ; page++) {
       const data = await api<TrackPage>(pagedUrl(base, page, pageSize));
-      for (const t of data.collection) all.push(t);
+      let added = 0;
+      for (const t of data.collection) {
+        if (!t?.urn || seen.has(t.urn)) continue;
+        seen.add(t.urn);
+        all.push(t);
+        added++;
+      }
       void rememberTracks(data.collection);
-      if (!data.has_more) break;
+      if (!data.has_more || added === 0 || page >= 30) break;
     }
     return all;
   })();
@@ -474,13 +488,20 @@ export function useUserPopularTracks(userUrn: string | undefined) {
     queryKey: ['user', userUrn, 'tracks', 'popular'],
     queryFn: async () => {
       const all: Track[] = [];
+      const seen = new Set<string>();
       const pageSize = 100;
-      for (let page = 0; ; page++) {
+      for (let page = 1; ; page++) {
         const data = await api<TrackPage>(
           pagedUrl(`/users/${encodeURIComponent(userUrn!)}/tracks`, page, pageSize),
         );
-        for (const t of data.collection) all.push(t);
-        if (!data.has_more) break;
+        let added = 0;
+        for (const t of data.collection) {
+          if (!t?.urn || seen.has(t.urn)) continue;
+          seen.add(t.urn);
+          all.push(t);
+          added++;
+        }
+        if (!data.has_more || added === 0 || page >= 30) break;
       }
       all.sort((a, b) => (b.playback_count ?? 0) - (a.playback_count ?? 0));
       return all;

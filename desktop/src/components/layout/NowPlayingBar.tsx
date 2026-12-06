@@ -556,7 +556,9 @@ export function NowBarDislikeButton({
 
 const btnClass = (active: boolean, size: 'default' | 'sm') =>
   `${size === 'sm' ? 'w-[30px] h-[30px]' : 'w-9 h-9'} rounded-full flex items-center justify-center transition-all duration-200 ease-[var(--ease-apple)] cursor-pointer hover:bg-white/[0.08] hover:-translate-y-px active:scale-90 ${
-    active ? 'text-accent' : 'text-white/55 hover:text-white'
+    active
+      ? 'bg-white/[0.15] text-accent ring-1 ring-white/[0.18]'
+      : 'text-white/55 hover:text-white'
   }`;
 
 const PlayPauseBtn = React.memo(() => {

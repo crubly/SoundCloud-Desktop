@@ -256,13 +256,20 @@ export const usePlayerStore = create<PlayerState>()(
       play: (track, queue) => {
         onPlaybackContextReset?.();
         if (queue) {
+          const seen = new Set<string>();
+          const uniqueQueue: Track[] = [];
+          for (const item of queue) {
+            if (!item?.urn || seen.has(item.urn)) continue;
+            seen.add(item.urn);
+            uniqueQueue.push(item);
+          }
           const { shuffle } = get();
-          const idx = queue.findIndex((t) => t.urn === track.urn);
+          const idx = uniqueQueue.findIndex((t) => t.urn === track.urn);
           const realIdx = idx >= 0 ? idx : 0;
 
           if (shuffle) {
-            const original = [...queue];
-            const rest = [...queue.slice(0, realIdx), ...queue.slice(realIdx + 1)];
+            const original = [...uniqueQueue];
+            const rest = [...uniqueQueue.slice(0, realIdx), ...uniqueQueue.slice(realIdx + 1)];
             shuffleArray(rest);
             set({
               currentTrack: track,
@@ -274,7 +281,7 @@ export const usePlayerStore = create<PlayerState>()(
           } else {
             set({
               currentTrack: track,
-              queue,
+              queue: uniqueQueue,
               queueIndex: realIdx,
               isPlaying: true,
               originalQueue: null,

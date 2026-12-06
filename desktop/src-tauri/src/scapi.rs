@@ -1062,48 +1062,39 @@ async fn route_catalog(
         }
         ["users", id, "tracks"] => {
             let id = strip_urn(id);
-            let offset = ((page - 1) * size).to_string();
-            let v = c
-                .get(
-                    &format!("/users/{id}/tracks"),
-                    &[
-                        ("limit".into(), size.to_string()),
-                        ("offset".into(), offset),
-                        ("linked_partitioning".into(), "true".into()),
-                        ("access".into(), "playable".into()),
-                    ],
-                )
-                .await?;
+            let v = fetch_cursor_page(
+                c,
+                &format!("utr:{id}"),
+                &format!("/users/{id}/tracks"),
+                page,
+                size,
+            )
+            .await?;
             Ok(wrap_page(v, page, size))
         }
         ["users", id, "playlists"] => {
             let id = strip_urn(id);
-            let offset = ((page - 1) * size).to_string();
-            let v = c
-                .get(
-                    &format!("/users/{id}/playlists"),
-                    &[
-                        ("limit".into(), size.to_string()),
-                        ("offset".into(), offset),
-                        ("linked_partitioning".into(), "true".into()),
-                    ],
-                )
-                .await?;
+            let v = fetch_cursor_page(
+                c,
+                &format!("upl:{id}"),
+                &format!("/users/{id}/playlists"),
+                page,
+                size,
+            )
+            .await?;
             Ok(wrap_page(v, page, size))
         }
         ["users", id, "likes", "tracks"] | ["users", id, "likes"] => {
             let id = strip_urn(id);
-            let offset = ((page - 1) * size).to_string();
-            let v = c
-                .get(
-                    &format!("/users/{id}/likes"),
-                    &[
-                        ("limit".into(), size.to_string()),
-                        ("offset".into(), offset),
-                        ("linked_partitioning".into(), "true".into()),
-                    ],
-                )
-                .await?;
+            let mut v = fetch_cursor_page(
+                c,
+                &format!("ulikes:{id}"),
+                &format!("/users/{id}/track_likes"),
+                page,
+                size,
+            )
+            .await?;
+            unwrap_collection_field(&mut v, "track");
             Ok(wrap_page(v, page, size))
         }
         ["users", id, "followings"] => {
