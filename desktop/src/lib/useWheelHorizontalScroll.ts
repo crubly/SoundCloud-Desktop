@@ -27,12 +27,18 @@ export function useWheelHorizontalScroll() {
   return useCallback((node: HTMLElement | null) => {
     if (!node) return;
     let page = findVerticalScroller(node);
+    let lookedUpPage = page !== null;
 
     const onWheel = (e: WheelEvent) => {
+      // Native trackpad horizontal swipe or horizontal wheel: let the GPU
+      // compositor handle it natively at 120fps with zero JS intervention.
+      if (Math.abs(e.deltaX) > 0) return;
       if (node.scrollWidth <= node.clientWidth + 1) return;
-      // Страница могла стать высокой после монтирования (асинхронные данные) —
-      // тогда вертикального скроллера ещё не было.
-      if (!page) page = findVerticalScroller(node);
+
+      if (!lookedUpPage) {
+        page = findVerticalScroller(node);
+        lookedUpPage = true;
+      }
       const factor = e.deltaMode === 1 ? 24 : e.deltaMode === 2 ? node.clientWidth : 1;
       const deltaY = e.deltaY * factor;
 
@@ -45,7 +51,7 @@ export function useWheelHorizontalScroll() {
       }
 
       e.preventDefault();
-      node.scrollLeft += (e.deltaY + e.deltaX) * factor;
+      node.scrollLeft += deltaY;
     };
 
     node.addEventListener('wheel', onWheel, { passive: false });

@@ -1,15 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { art } from '../../lib/formatters';
 import { useHomeDiscovery } from '../../lib/home-discovery';
-import { Cloud, ListMusic, Music, Play } from '../../lib/icons';
-import { armLikesContinuation } from '../../lib/queue-continuation';
+import { Cloud, ListMusic, Loader2, Music, Play } from '../../lib/icons';
+import { startMyWave } from '../../lib/my-wave';
 import { useAuthStore } from '../../stores/auth';
 import { useListeningHistory } from '../../stores/listening-history';
-import { shuffleArray, type Track, usePlayerStore } from '../../stores/player';
+import { type Track, usePlayerStore } from '../../stores/player';
 import { TrackCard } from '../music/TrackCard';
 import { HorizontalScroll } from '../ui/HorizontalScroll';
 
@@ -72,6 +72,9 @@ export const HomePlaylists = memo(function HomePlaylists({
   const play = usePlayerStore((s) => s.play);
   const recentlyPlayedTracks = useListeningHistory((s) => s.tracks);
   const { likedLoading, shelves, week } = useHomeDiscovery();
+  const [loadingStation, setLoadingStation] = useState<'personal' | 'artist' | 'discovery' | null>(
+    null,
+  );
 
   const { data: mixedSelections } = useQuery({
     queryKey: ['sc', 'mixed-selections', user?.id ?? 'anon'],
@@ -110,15 +113,19 @@ export const HomePlaylists = memo(function HomePlaylists({
   const collageArtistName =
     collageTracks[0]?.user?.username || featuredTrack?.user?.username || 'SoundCloud';
 
-  const playStation = (source: Track[], shuffle: boolean) => {
-    const list = source.length > 0 ? source : pool;
-    if (list.length === 0) return;
-    if (shuffle) {
-      const q = [...list];
-      shuffleArray(q);
-      play(q[0], q);
-    } else {
-      play(list[0], list);
+  const launchStation = async (
+    kind: 'personal' | 'artist' | 'discovery',
+    opts: { seedTracks?: Track[]; pureDiscovery?: boolean; fallbackTracks?: Track[] },
+  ) => {
+    if (loadingStation !== null) return;
+    setLoadingStation(kind);
+    try {
+      await startMyWave({
+        likedTracks,
+        ...opts,
+      });
+    } finally {
+      setLoadingStation(null);
     }
   };
 
@@ -145,18 +152,30 @@ export const HomePlaylists = memo(function HomePlaylists({
         <HorizontalScroll className="!gap-4">
           {/* Card 1: Personal Station ("Made for You — [User]'s Station") */}
           <div
-            onClick={() => {
-              armLikesContinuation();
-              playStation(likedTracks.length > 0 ? likedTracks : pool, true);
-            }}
+            onClick={() =>
+              void launchStation('personal', {
+                pureDiscovery: false,
+                fallbackTracks: week.length > 0 ? week : pool,
+              })
+            }
             className="group/pick relative w-[250px] h-[332px] shrink-0 rounded-[14px] overflow-hidden cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.12] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015]"
           >
             <StationPrismSvg variant="crimson" />
             <BrandMark />
 
             {/* Hover Play Button */}
-            <div className="absolute right-3.5 bottom-3.5 z-20 w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/25 flex items-center justify-center text-white opacity-0 translate-y-1 group-hover/pick:opacity-100 group-hover/pick:translate-y-0 transition-all duration-200">
-              <Play size={16} fill="currentColor" className="ml-0.5" />
+            <div
+              className={`absolute right-3.5 bottom-3.5 z-20 w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/25 flex items-center justify-center text-white transition-all duration-200 ${
+                loadingStation === 'personal'
+                  ? 'opacity-100 translate-y-0'
+                  : 'opacity-0 translate-y-1 group-hover/pick:opacity-100 group-hover/pick:translate-y-0'
+              }`}
+            >
+              {loadingStation === 'personal' ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Play size={16} fill="currentColor" className="ml-0.5" />
+              )}
             </div>
 
             <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/35 via-transparent to-transparent">
@@ -210,13 +229,24 @@ export const HomePlaylists = memo(function HomePlaylists({
           {/* Card 3: 3-Circle Artist Collage Card ("Featuring [Artist] — [Artist] & Similar Artists") */}
           {collageTracks.length > 0 && (
             <div
-              onClick={() => playStation(collageTracks, false)}
+              onClick={() =>
+                void launchStation('artist', {
+                  seedTracks: collageTracks,
+                  pureDiscovery: true,
+                  fallbackTracks: collageTracks,
+                })
+              }
               className="group/pick relative w-[250px] h-[332px] shrink-0 rounded-[14px] overflow-hidden cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.12] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015]"
               style={{
                 background: 'linear-gradient(180deg, #3c3c40 0%, #525258 60%, #64646c 100%)',
               }}
             >
               <BrandMark />
+              {loadingStation === 'artist' && (
+                <div className="absolute right-3.5 bottom-3.5 z-20 w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/25 flex items-center justify-center text-white">
+                  <Loader2 size={16} className="animate-spin" />
+                </div>
+              )}
 
               {/* 3-Circle Collage matching Reference Image 2 */}
               <div className="relative w-full h-[245px]">
@@ -289,14 +319,29 @@ export const HomePlaylists = memo(function HomePlaylists({
 
           {/* Card 4: Discovery Station ("Made for You — Discovery Station") */}
           <div
-            onClick={() => playStation(week.length > 0 ? week : pool, true)}
+            onClick={() =>
+              void launchStation('discovery', {
+                pureDiscovery: true,
+                fallbackTracks: week.length > 0 ? week : pool,
+              })
+            }
             className="group/pick relative w-[250px] h-[332px] shrink-0 rounded-[14px] overflow-hidden cursor-pointer select-none shadow-[0_14px_34px_rgba(0,0,0,0.65)] ring-1 ring-white/[0.12] transition-transform duration-300 ease-[var(--ease-apple)] hover:scale-[1.015]"
           >
             <StationPrismSvg variant="cobalt" />
             <BrandMark />
 
-            <div className="absolute right-3.5 bottom-3.5 z-20 w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/25 flex items-center justify-center text-white opacity-0 translate-y-1 group-hover/pick:opacity-100 group-hover/pick:translate-y-0 transition-all duration-200">
-              <Play size={16} fill="currentColor" className="ml-0.5" />
+            <div
+              className={`absolute right-3.5 bottom-3.5 z-20 w-10 h-10 rounded-full bg-black/45 backdrop-blur-md border border-white/25 flex items-center justify-center text-white transition-all duration-200 ${
+                loadingStation === 'discovery'
+                  ? 'opacity-100 translate-y-0'
+                  : 'opacity-0 translate-y-1 group-hover/pick:opacity-100 group-hover/pick:translate-y-0'
+              }`}
+            >
+              {loadingStation === 'discovery' ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Play size={16} fill="currentColor" className="ml-0.5" />
+              )}
             </div>
 
             <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/35 via-transparent to-transparent">
@@ -377,7 +422,7 @@ export const HomePlaylists = memo(function HomePlaylists({
         const playlists = sel.items?.collection ?? [];
         if (!playlists.length) return null;
         return (
-          <div key={sel.urn}>
+          <div key={sel.urn} className="[content-visibility:auto] [contain-intrinsic-size:auto_320px]">
             <h2 className="text-[18px] font-bold tracking-tight text-white/95 mb-3.5">
               {sel.title}
             </h2>
@@ -432,7 +477,10 @@ export const HomePlaylists = memo(function HomePlaylists({
         const isArtist = shelf.seed.kind === 'artist';
         const name = shelf.seed.name.charAt(0).toUpperCase() + shelf.seed.name.slice(1);
         return (
-          <div key={shelf.seed.key}>
+          <div
+            key={shelf.seed.key}
+            className="[content-visibility:auto] [contain-intrinsic-size:auto_320px]"
+          >
             <h2 className="text-[18px] font-bold tracking-tight text-white/95 mb-3.5">
               {t(isArtist ? 'home.discovery.shelfArtist' : 'home.discovery.shelfGenre', {
                 name,

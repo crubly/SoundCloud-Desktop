@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { catalogGenres, type CatalogGenre, fetchCatalogTracks } from '../lib/catalog';
 import { isUrnDisliked } from '../lib/dislikes';
-import { Play, Radio as RadioIcon } from '../lib/icons';
+import { Loader2, Play, Radio as RadioIcon, Sparkles } from '../lib/icons';
+import { buildMyWaveTracks, armMyWaveContinuation } from '../lib/my-wave';
 import { fetchRelatedTracks } from '../lib/related';
 import { useListeningHistory } from '../stores/listening-history';
 import { type Track, usePlayerStore } from '../stores/player';
@@ -45,12 +46,39 @@ export function Radio() {
       return collection.filter((item) => item.urn !== track.urn);
     });
 
+  const startMyWaveStation = () =>
+    start('my-wave', async () => {
+      const tracks = await buildMyWaveTracks({ pureDiscovery: false });
+      if (tracks.length > 0) armMyWaveContinuation({ pureDiscovery: false });
+      return tracks;
+    });
+
   return (
     <div className="catalog-page space-y-6">
       <header>
         <h1 className="catalog-title">{t('sidebar.radio')}</h1>
         <p className="mt-2 text-sm text-white/60">{t('catalog.radioDescription')}</p>
       </header>
+      <section className="catalog-panel flex flex-wrap items-center gap-4 p-4">
+        <Sparkles size={25} className="text-accent shrink-0" />
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold text-white/95">{t('home.discoveryStation')}</h2>
+          <p className="truncate text-sm text-white/55">{t('home.madeForYou')}</p>
+        </div>
+        <button
+          type="button"
+          className="catalog-primary"
+          onClick={() => void startMyWaveStation()}
+          disabled={loading !== null}
+        >
+          {loading === 'my-wave' ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : (
+            <Play size={14} fill="currentColor" />
+          )}
+          {t(loading === 'my-wave' ? 'catalog.loading' : 'track.play')}
+        </button>
+      </section>
       {seed && (
         <section className="catalog-panel flex flex-wrap items-center gap-4 p-4">
           <RadioIcon size={25} className="text-white/70" />

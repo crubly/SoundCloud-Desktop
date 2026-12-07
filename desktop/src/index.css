@@ -801,9 +801,12 @@ select,
   z-index: -1;
   content: "";
   pointer-events: none;
-  backdrop-filter: blur(calc(var(--glass-blur-soft) / 2)) saturate(1.25);
-  mask-image: linear-gradient(transparent, black 68%);
-  background: linear-gradient(transparent, rgb(9 9 12 / 0.79) 68%, rgb(9 9 12 / 0.93));
+  background: linear-gradient(
+    to top,
+    rgb(9 9 12 / 0.92) 0%,
+    rgb(9 9 12 / 0.68) 52%,
+    transparent 100%
+  );
 }
 
 /* Full-screen lyrics */

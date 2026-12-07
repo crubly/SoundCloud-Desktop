@@ -22,12 +22,24 @@ export function HorizontalScroll({ children, className = '' }: HorizontalScrollP
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
 
+  const rafRef = useRef<number | null>(null);
+
   const updateScrollButtons = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    setCanLeft(el.scrollLeft > 8);
-    setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
+    const nextLeft = el.scrollLeft > 8;
+    const nextRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 8;
+    setCanLeft((prev) => (prev === nextLeft ? prev : nextLeft));
+    setCanRight((prev) => (prev === nextRight ? prev : nextRight));
   }, []);
+
+  const scheduleUpdate = useCallback(() => {
+    if (rafRef.current !== null) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      updateScrollButtons();
+    });
+  }, [updateScrollButtons]);
 
   const setRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -51,15 +63,19 @@ export function HorizontalScroll({ children, className = '' }: HorizontalScrollP
     const el = ref.current;
     if (!el) return;
     updateScrollButtons();
-    const ro = new ResizeObserver(updateScrollButtons);
+    const ro = new ResizeObserver(scheduleUpdate);
     ro.observe(el);
-    el.addEventListener('scroll', updateScrollButtons, { passive: true });
+    el.addEventListener('scroll', scheduleUpdate, { passive: true });
     return () => {
       ro.disconnect();
-      el.removeEventListener('scroll', updateScrollButtons);
+      el.removeEventListener('scroll', scheduleUpdate);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
       document.body.style.removeProperty('user-select');
     };
-  }, [updateScrollButtons]);
+  }, [updateScrollButtons, scheduleUpdate]);
 
   const scrollByStep = (dir: -1 | 1) => {
     const el = ref.current;
@@ -126,10 +142,11 @@ export function HorizontalScroll({ children, className = '' }: HorizontalScrollP
             e.stopPropagation();
           }
         }}
-        className={`flex gap-4 overflow-x-hidden pb-2 scrollbar-hide cursor-grab active:cursor-grabbing ${className}`}
+        className={`flex gap-4 overflow-x-auto overscroll-x-contain pb-2 scrollbar-hide cursor-grab active:cursor-grabbing ${className}`}
         style={{
           contain: 'layout paint style',
-          touchAction: 'pan-y',
+          touchAction: 'pan-x pan-y',
+          willChange: 'scroll-position',
         }}
       >
         {children}
