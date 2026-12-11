@@ -30,23 +30,35 @@ export function PlaylistsTab() {
 
   const { data: remoteData } = useQuery({
     queryKey: ['me', 'playlists'],
-    queryFn: () => api<{ collection: RemotePlaylist[] }>('/me/playlists?page=1&page_size=50'),
+    queryFn: () => api<{ collection: RemotePlaylist[] }>('/me/playlists?page=1&page_size=100'),
+    enabled: isAuthenticated,
+  });
+
+  const { data: likedPlaylistsData } = useQuery({
+    queryKey: ['me', 'likes', 'playlists'],
+    queryFn: () => api<{ collection: RemotePlaylist[] }>('/me/likes/playlists?page=1&page_size=100'),
     enabled: isAuthenticated,
   });
 
   const seen = new Set<string>();
   const merged = [
-    ...local.map(({ urn, title, tracks }) => ({
-      urn,
-      title,
-      artworkUrl: tracks.find((track) => track.artwork_url)?.artwork_url,
-      trackCount: tracks.length,
-    })),
     ...(remoteData?.collection ?? []).map((p) => ({
       urn: p.urn,
       title: p.title,
       artworkUrl: p.artwork_url ?? p.tracks?.find((t) => t.artwork_url)?.artwork_url ?? undefined,
       trackCount: p.track_count ?? p.tracks?.length,
+    })),
+    ...(likedPlaylistsData?.collection ?? []).map((p) => ({
+      urn: p.urn,
+      title: p.title,
+      artworkUrl: p.artwork_url ?? p.tracks?.find((t) => t.artwork_url)?.artwork_url ?? undefined,
+      trackCount: p.track_count ?? p.tracks?.length,
+    })),
+    ...local.map(({ urn, title, tracks }) => ({
+      urn,
+      title,
+      artworkUrl: tracks.find((track) => track.artwork_url)?.artwork_url,
+      trackCount: tracks.length,
     })),
     ...saved.map((item) => ({ ...item, trackCount: undefined })),
   ].filter((item) => {

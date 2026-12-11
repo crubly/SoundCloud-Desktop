@@ -1369,17 +1369,14 @@ async fn route_catalog(
                 return Ok(empty_page(page, size));
             }
             let me_id = c.me_id().await?;
-            let offset = ((page - 1) * size).to_string();
-            let v = c
-                .get(
-                    &format!("/users/{me_id}/playlists"),
-                    &[
-                        ("limit", size.to_string()),
-                        ("offset", offset),
-                        ("linked_partitioning", "true".into()),
-                    ],
-                )
-                .await?;
+            let v = fetch_cursor_page(
+                c,
+                &format!("mepl:{me_id}"),
+                &format!("/users/{me_id}/playlists"),
+                page,
+                size,
+            )
+            .await?;
             Ok(wrap_page(v, page, size))
         }
         ["me", "playlists", id, "tracks"] => {

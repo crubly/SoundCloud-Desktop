@@ -48,10 +48,23 @@ let likesSyncTimer: ReturnType<typeof setInterval> | null = null;
 
 async function syncLikesWithSoundCloud(): Promise<void> {
   try {
-    const res = await api<{ collection?: Track[] }>('/me/likes/tracks?page=1&page_size=100');
-    const remote = res?.collection ?? [];
-    const remoteUrns = new Set(remote.map((t) => t.urn).filter(Boolean));
-    if (remote.length) {
+    const remote: Track[] = [];
+    const remoteUrns = new Set<string>();
+    for (let page = 1; page <= 20; page++) {
+      const res = await api<{ collection?: Track[]; has_more?: boolean }>(
+        `/me/likes/tracks?page=${page}&page_size=100`,
+      );
+      const batch = res?.collection ?? [];
+      let added = 0;
+      for (const t of batch) {
+        if (!t?.urn || remoteUrns.has(t.urn)) continue;
+        remoteUrns.add(t.urn);
+        remote.push(t);
+        added++;
+      }
+      if (!res?.has_more || added === 0) break;
+    }
+    if (remote.length > 0) {
       initLikedUrns(remote);
     }
     const localTracks = Object.values(useFavoritesStore.getState().tracks).filter(

@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { changeAppLanguage } from '../../i18n';
+import { api } from '../../lib/api';
 import { art } from '../../lib/formatters';
 import {
   Disc3,
@@ -60,14 +62,39 @@ export const Sidebar = memo(function Sidebar() {
   const local = useLocalPlaylists((state) => state.playlists);
   const userAvatar = art(user?.avatar_url, 'small');
 
+  const { data: remotePlaylistsData } = useQuery({
+    queryKey: ['me', 'playlists'],
+    queryFn: () =>
+      api<{
+        collection: Array<{
+          urn: string;
+          title: string;
+          artwork_url?: string | null;
+          tracks?: Array<{ artwork_url?: string | null }>;
+        }>;
+      }>('/me/playlists?page=1&page_size=100'),
+    enabled: Boolean(user?.urn),
+    staleTime: 60_000,
+  });
+
+  const seenPlaylistUrns = new Set<string>();
   const playlistLinks = [
+    ...(remotePlaylistsData?.collection ?? []).map((p) => ({
+      urn: p.urn,
+      title: p.title,
+      artworkUrl: p.artwork_url ?? p.tracks?.find((t) => t.artwork_url)?.artwork_url ?? undefined,
+    })),
     ...local.map(({ urn, title, tracks }) => ({
       urn,
       title,
       artworkUrl: tracks.find((track) => track.artwork_url)?.artwork_url,
     })),
     ...saved,
-  ];
+  ].filter((item) => {
+    if (!item.urn || seenPlaylistUrns.has(item.urn)) return false;
+    seenPlaylistUrns.add(item.urn);
+    return true;
+  });
   const collapseLabel = collapsed ? t('nav.expand') : t('nav.collapse');
 
   return (

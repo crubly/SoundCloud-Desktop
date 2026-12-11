@@ -12,6 +12,7 @@ import type { Track } from './player';
 interface FavoritesState {
   tracks: Record<string, Track | null>;
   set: (urn: string, track: Track | null, liked: boolean) => void;
+  syncOrder: (remoteTracks: Track[]) => void;
   clear: () => void;
 }
 
@@ -28,15 +29,38 @@ export const useFavoritesStore = create<FavoritesState>()(
       tracks: {},
       set: (urn, track, liked) =>
         set((s) => {
-          const tracks = { ...s.tracks };
           if (!liked) {
+            if (!(urn in s.tracks)) return s;
+            const tracks = { ...s.tracks };
             delete tracks[urn];
-          } else if (track) {
-            tracks[urn] = track;
-          } else if (!(urn in s.tracks)) {
-            tracks[urn] = null;
+            return { tracks };
           }
-          return { tracks };
+          if (!(urn in s.tracks)) {
+            return { tracks: { [urn]: track ?? null, ...s.tracks } };
+          }
+          if (track) {
+            return { tracks: { ...s.tracks, [urn]: track } };
+          }
+          return s;
+        }),
+      syncOrder: (remoteTracks) =>
+        set((s) => {
+          const remoteUrns = new Set<string>();
+          for (const tr of remoteTracks) {
+            if (tr?.urn) remoteUrns.add(tr.urn);
+          }
+          const ordered: Record<string, Track | null> = {};
+          for (const [urn, tr] of Object.entries(s.tracks)) {
+            if (!remoteUrns.has(urn)) {
+              ordered[urn] = tr;
+            }
+          }
+          for (const tr of remoteTracks) {
+            if (tr?.urn) {
+              ordered[tr.urn] = tr;
+            }
+          }
+          return { tracks: ordered };
         }),
       clear: () => set({ tracks: {} }),
     }),

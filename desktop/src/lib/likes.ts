@@ -29,14 +29,10 @@ export function setLikedTrack(track: Track, liked: boolean) {
   useFavoritesStore.getState().set(track.urn, track, liked);
 }
 
-/** Seed local favorites from SoundCloud liked tracks without wiping local likes */
+/** Seed local favorites from SoundCloud liked tracks preserving SoundCloud order. */
 export function initLikedUrns(tracks: Track[]) {
-  const store = useFavoritesStore.getState();
-  for (const track of tracks) {
-    if (track?.urn) {
-      store.set(track.urn, track, true);
-    }
-  }
+  if (tracks.length === 0) return;
+  useFavoritesStore.getState().syncOrder(tracks);
 }
 
 /* ── Liked-tracks counter (server/account-derived, legacy) ─ */
