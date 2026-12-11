@@ -2,6 +2,7 @@ mod app;
 mod audio;
 mod auth;
 mod discord;
+mod lan_sync;
 mod macos_glass;
 mod network;
 mod rt;
@@ -138,6 +139,7 @@ pub fn run() {
 
             let mut track_cache_state =
                 track_cache::init(audio_dir, liked_audio_dir, incoming_audio_dir);
+                lan_sync::init(app.handle().clone());
             track_cache_state.set_app_handle(app.handle().clone());
             let recovery_state = track_cache_state.clone();
             app.manage(track_cache_state);
@@ -260,6 +262,9 @@ pub fn run() {
             auth::sc_auth_save_cookies,
             network::edge::edge_config,
             network::edge::edge_note,
+            lan_sync::lan_set_state,
+            lan_sync::lan_list_peers,
+            lan_sync::lan_send_command,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

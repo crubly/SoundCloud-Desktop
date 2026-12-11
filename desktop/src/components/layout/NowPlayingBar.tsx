@@ -53,6 +53,7 @@ import {
   usePlayerStore,
 } from '../../stores/player';
 import { useSettingsStore } from '../../stores/settings';
+import { ConnectBtn } from './ConnectPopover';
 import { ArtistNameLinks } from '../music/ArtistNameLinks';
 import { EqualizerPanel } from '../music/EqualizerPanel';
 import { UploadKindDot } from '../music/UploadKindDot';
@@ -1101,6 +1102,7 @@ export const NowPlayingBar = React.memo(
                 <div className="flex items-center gap-0.5 shrink-0">
                   {bar.lyrics && <LyricsBtn />}
                   {bar.queue && <QueueBtn onClick={onQueueToggle} active={queueOpen} />}
+                  <ConnectBtn btnClass={btnClass} />
                   {bar.tuning && <TuningBtn />}
                   {bar.eq && <EqBtn />}
                   {bar.volume && (

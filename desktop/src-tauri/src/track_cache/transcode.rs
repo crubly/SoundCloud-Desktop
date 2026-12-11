@@ -48,6 +48,18 @@ pub async fn acquire_ffmpeg(install_dir: &Path) -> Option<PathBuf> {
     if ffmpeg_runs(&system).await {
         return Some(system);
     }
+    #[cfg(target_os = "macos")]
+    for candidate in [
+        "/opt/homebrew/bin/ffmpeg",
+        "/usr/local/bin/ffmpeg",
+        "/opt/local/bin/ffmpeg",
+        "/usr/bin/ffmpeg",
+    ] {
+        let p = PathBuf::from(candidate);
+        if p.is_file() && ffmpeg_runs(&p).await {
+            return Some(p);
+        }
+    }
     download_ffmpeg(install_dir).await
 }
 

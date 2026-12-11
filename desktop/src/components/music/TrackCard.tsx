@@ -76,9 +76,9 @@ export const TrackCard = React.memo(
 
           {/* Hover overlay */}
           <div
-            className={`absolute inset-0 flex items-center justify-center transition-all duration-300 group-hover:bg-black/30 group-hover:backdrop-blur-[2px] group-hover:opacity-100 ${
+            className={`absolute inset-0 flex items-center justify-center transition-opacity duration-300 group-hover:bg-black/35 group-hover:opacity-100 ${
               showPlayingOverlay
-                ? 'bg-black/30 backdrop-blur-[2px] opacity-100'
+                ? 'bg-black/35 opacity-100'
                 : 'bg-black/0 opacity-0'
             }`}
           >
@@ -93,7 +93,7 @@ export const TrackCard = React.memo(
 
           {/* Duration pill */}
           <div className="absolute bottom-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-            <div className="text-[10px] font-medium bg-black/50 backdrop-blur-md text-white/80 px-2 py-0.5 rounded-full">
+            <div className="text-[10px] font-medium bg-black/65 text-white/85 px-2 py-0.5 rounded-full">
               {dur(track.duration)}
             </div>
           </div>
@@ -112,7 +112,7 @@ export const TrackCard = React.memo(
               <button
                 type="button"
                 onClick={(e) => e.stopPropagation()}
-                className="cursor-pointer w-8 h-8 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center text-white/80 hover:text-white hover:bg-black/70 transition-all duration-200"
+                className="cursor-pointer w-8 h-8 rounded-full bg-black/65 flex items-center justify-center text-white/85 hover:text-white hover:bg-black/80 transition-colors duration-200"
                 title={t('playlist.addToPlaylist')}
               >
                 <ListPlus size={14} />

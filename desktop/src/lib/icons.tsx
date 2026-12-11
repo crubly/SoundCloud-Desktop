@@ -12,6 +12,7 @@ import {
   AudioLines as _AudioLines,
   Bookmark as _Bookmark,
   Calendar as _Calendar,
+  Cast as _Cast,
   Check as _Check,
   ChevronDown as _ChevronDown,
   ChevronLeft as _ChevronLeft,
@@ -118,6 +119,7 @@ export const WifiOff = memo(_WifiOff);
 export const Check = memo(_Check);
 export const ClipboardCopy = memo(_ClipboardCopy);
 export const Download = memo(_Download);
+export const Cast = memo(_Cast);
 export const ChevronDown = memo(_ChevronDown);
 export const ChevronLeft = memo(_ChevronLeft);
 export const ArrowRight = memo(_ArrowRight);

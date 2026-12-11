@@ -1,0 +1,396 @@
+use std::collections::HashMap;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use tauri::{Emitter, Manager};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, UdpSocket};
+use tokio::sync::RwLock;
+
+use crate::rt::AppHandle;
+
+const DISCOVERY_PORT: u16 = 45871;
+const PEER_TTL: Duration = Duration::from_secs(9);
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanPeer {
+    pub device_id: String,
+    pub device_name: String,
+    pub platform: String,
+    pub ip: String,
+    pub lan_port: u16,
+    pub is_playing: bool,
+    pub track_urn: Option<String>,
+    pub track_title: Option<String>,
+    pub track_artist: Option<String>,
+    pub track_artwork: Option<String>,
+    pub position_ms: u64,
+    pub updated_at: u64,
+    #[serde(skip)]
+    pub account_hash: String,
+    #[serde(skip)]
+    pub last_seen: Option<Instant>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalLanState {
+    pub account_hash: String,
+    pub is_playing: bool,
+    pub position_ms: u64,
+    pub track_urn: Option<String>,
+    pub track_title: Option<String>,
+    pub track_artist: Option<String>,
+    pub track_artwork: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct DiscoveryBeacon {
+    v: u8,
+    device_id: String,
+    device_name: String,
+    platform: String,
+    account_hash: String,
+    lan_port: u16,
+    is_playing: bool,
+    track_urn: Option<String>,
+    track_title: Option<String>,
+    track_artist: Option<String>,
+    track_artwork: Option<String>,
+    position_ms: u64,
+    updated_at: u64,
+}
+
+pub struct LanSyncState {
+    pub device_id: String,
+    pub device_name: String,
+    pub lan_port: u16,
+    pub local: RwLock<LocalLanState>,
+    pub peers: RwLock<HashMap<String, LanPeer>>,
+}
+
+static LAN_STATE: OnceLock<Arc<LanSyncState>> = OnceLock::new();
+
+fn hash_account(urn: &str) -> String {
+    let trimmed = urn.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let mut h = Sha256::new();
+    h.update(b"sc-lan-sync-v1:");
+    h.update(trimmed.as_bytes());
+    let digest = h.finalize();
+    let mut out = String::with_capacity(16);
+    for b in &digest[..8] {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
+fn now_unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn get_device_name() -> String {
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| {
+            #[cfg(target_os = "macos")]
+            {
+                std::process::Command::new("scutil")
+                    .args(["--get", "ComputerName"])
+                    .output()
+                    .ok()
+                    .and_then(|o| String::from_utf8(o.stdout).ok())
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| "Mac".to_string())
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                "Desktop".to_string()
+            }
+        })
+}
+
+fn current_platform() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        "macos"
+    }
+    #[cfg(target_os = "windows")]
+    {
+        "windows"
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        "linux"
+    }
+}
+
+pub fn init(app: AppHandle) {
+    if LAN_STATE.get().is_some() {
+        return;
+    }
+
+    let device_id = format!(
+        "{:08x}{:08x}",
+        std::process::id(),
+        (now_unix_ms() & 0xffff_ffff) as u32
+    );
+    let device_name = get_device_name();
+
+    tauri::async_runtime::spawn(async move {
+        let tcp = match TcpListener::bind("0.0.0.0:0").await {
+            Ok(l) => l,
+            Err(_) => return,
+        };
+        let lan_port = tcp.local_addr().map(|a| a.port()).unwrap_or(0);
+        if lan_port == 0 {
+            return;
+        }
+
+        let state = Arc::new(LanSyncState {
+            device_id,
+            device_name,
+            lan_port,
+            local: RwLock::new(LocalLanState::default()),
+            peers: RwLock::new(HashMap::new()),
+        });
+        let _ = LAN_STATE.set(Arc::clone(&state));
+
+        // 1. TCP control server for incoming remote commands
+        let tcp_state = Arc::clone(&state);
+        let tcp_app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                let Ok((mut stream, _addr)) = tcp.accept().await else {
+                    continue;
+                };
+                let st = Arc::clone(&tcp_state);
+                let ap = tcp_app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let mut buf = vec![0u8; 64 * 1024];
+                    let Ok(n) = stream.read(&mut buf).await else {
+                        return;
+                    };
+                    if n == 0 {
+                        return;
+                    }
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
+                    let Ok(payload) = serde_json::from_str::<Value>(body) else {
+                        let _ = stream
+                            .write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
+                            .await;
+                        return;
+                    };
+                    let incoming_hash = payload
+                        .get("accountHash")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let my_hash = st.local.read().await.account_hash.clone();
+                    if my_hash.is_empty() || incoming_hash != my_hash {
+                        let _ = stream
+                            .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+                            .await;
+                        return;
+                    }
+                    let _ = ap.emit("lan:command", payload);
+                    let _ = stream
+                        .write_all(
+                            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n{\"ok\":true}",
+                        )
+                        .await;
+                });
+            }
+        });
+
+        // 2. UDP discovery listener + broadcaster
+        let udp_socket = match bind_udp_discovery().await {
+            Ok(s) => Arc::new(s),
+            Err(_) => return,
+        };
+
+        let recv_sock = Arc::clone(&udp_socket);
+        let recv_state = Arc::clone(&state);
+        tauri::async_runtime::spawn(async move {
+            let mut buf = [0u8; 4096];
+            loop {
+                let Ok((n, from)) = recv_sock.recv_from(&mut buf).await else {
+                    continue;
+                };
+                let Ok(beacon) = serde_json::from_slice::<DiscoveryBeacon>(&buf[..n]) else {
+                    continue;
+                };
+                if beacon.v != 1 || beacon.device_id == recv_state.device_id {
+                    continue;
+                }
+                let ip = match from.ip() {
+                    IpAddr::V4(v4) => v4.to_string(),
+                    IpAddr::V6(v6) => v6.to_string(),
+                };
+                let peer = LanPeer {
+                    device_id: beacon.device_id.clone(),
+                    device_name: beacon.device_name,
+                    platform: beacon.platform,
+                    ip,
+                    lan_port: beacon.lan_port,
+                    is_playing: beacon.is_playing,
+                    track_urn: beacon.track_urn,
+                    track_title: beacon.track_title,
+                    track_artist: beacon.track_artist,
+                    track_artwork: beacon.track_artwork,
+                    position_ms: beacon.position_ms,
+                    updated_at: beacon.updated_at,
+                    account_hash: beacon.account_hash,
+                    last_seen: Some(Instant::now()),
+                };
+                let mut peers = recv_state.peers.write().await;
+                peers.insert(beacon.device_id, peer);
+            }
+        });
+
+        let bcast_addr: SocketAddr = format!("255.255.255.255:{DISCOVERY_PORT}")
+            .parse()
+            .unwrap();
+        loop {
+            {
+                let mut peers = state.peers.write().await;
+                peers.retain(|_, p| {
+                    p.last_seen
+                        .is_some_and(|t| t.elapsed() < PEER_TTL)
+                });
+            }
+
+            let local = state.local.read().await.clone();
+            if !local.account_hash.is_empty() {
+                let beacon = DiscoveryBeacon {
+                    v: 1,
+                    device_id: state.device_id.clone(),
+                    device_name: state.device_name.clone(),
+                    platform: current_platform().to_string(),
+                    account_hash: local.account_hash,
+                    lan_port: state.lan_port,
+                    is_playing: local.is_playing,
+                    track_urn: local.track_urn,
+                    track_title: local.track_title,
+                    track_artist: local.track_artist,
+                    track_artwork: local.track_artwork,
+                    position_ms: local.position_ms,
+                    updated_at: now_unix_ms(),
+                };
+                if let Ok(bytes) = serde_json::to_vec(&beacon) {
+                    let _ = udp_socket.send_to(&bytes, bcast_addr).await;
+                }
+            }
+
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    });
+}
+
+async fn bind_udp_discovery() -> std::io::Result<UdpSocket> {
+    let sock = UdpSocket::bind(format!("0.0.0.0:{DISCOVERY_PORT}")).await?;
+    sock.set_broadcast(true)?;
+    Ok(sock)
+}
+
+#[tauri::command]
+pub async fn lan_set_state(
+    account_urn: Option<String>,
+    is_playing: bool,
+    position_ms: u64,
+    track_urn: Option<String>,
+    track_title: Option<String>,
+    track_artist: Option<String>,
+    track_artwork: Option<String>,
+) -> Result<(), String> {
+    let Some(state) = LAN_STATE.get() else {
+        return Ok(());
+    };
+    let account_hash = account_urn.as_deref().map(hash_account).unwrap_or_default();
+    let mut guard = state.local.write().await;
+    *guard = LocalLanState {
+        account_hash,
+        is_playing,
+        position_ms,
+        track_urn,
+        track_title,
+        track_artist,
+        track_artwork,
+    };
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn lan_list_peers() -> Result<Vec<LanPeer>, String> {
+    let Some(state) = LAN_STATE.get() else {
+        return Ok(Vec::new());
+    };
+    let my_hash = state.local.read().await.account_hash.clone();
+    if my_hash.is_empty() {
+        return Ok(Vec::new());
+    }
+    let peers = state.peers.read().await;
+    let mut matching: Vec<LanPeer> = peers
+        .values()
+        .filter(|p| {
+            p.account_hash == my_hash
+                && p.last_seen.is_some_and(|t| t.elapsed() < PEER_TTL)
+        })
+        .cloned()
+        .collect();
+    matching.sort_by(|a, b| {
+        b.is_playing
+            .cmp(&a.is_playing)
+            .then_with(|| a.device_name.cmp(&b.device_name))
+    });
+    Ok(matching)
+}
+
+#[tauri::command]
+pub async fn lan_send_command(
+    ip: String,
+    port: u16,
+    mut command: Value,
+) -> Result<(), String> {
+    let Some(state) = LAN_STATE.get() else {
+        return Err("LAN sync not ready".into());
+    };
+    let my_hash = state.local.read().await.account_hash.clone();
+    if my_hash.is_empty() {
+        return Err("Not authenticated".into());
+    }
+    if let Some(obj) = command.as_object_mut() {
+        obj.insert("accountHash".to_string(), json!(my_hash));
+    }
+    let body = serde_json::to_string(&command).map_err(|e| e.to_string())?;
+    let mut stream = tokio::time::timeout(
+        Duration::from_secs(2),
+        tokio::net::TcpStream::connect((ip.as_str(), port)),
+    )
+    .await
+    .map_err(|_| "Device connection timed out".to_string())?
+    .map_err(|e| format!("Failed to reach device: {e}"))?;
+
+    let req = format!(
+        "POST /lan/command HTTP/1.1\r\nHost: {ip}:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream
+        .write_all(req.as_bytes())
+        .await
+        .map_err(|e| format!("Send failed: {e}"))?;
+    Ok(())
+}
