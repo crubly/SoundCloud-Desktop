@@ -1,20 +1,22 @@
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::RwLock;
 
+use crate::app::diagnostics::log_native;
 use crate::rt::AppHandle;
 
 const DISCOVERY_PORT: u16 = 45871;
-const PEER_TTL: Duration = Duration::from_secs(9);
+const MULTICAST_ADDR: Ipv4Addr = Ipv4Addr::new(239, 255, 45, 87);
+const PEER_TTL: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -216,14 +218,23 @@ pub fn init(app: AppHandle) {
             }
         });
 
-        // 2. UDP discovery listener + broadcaster
+        // 2. UDP discovery listener + broadcaster (multicast + subnet broadcast + 255.255.255.255)
         let udp_socket = match bind_udp_discovery().await {
             Ok(s) => Arc::new(s),
-            Err(_) => return,
+            Err(e) => {
+                log_native(&app, "WARN", format!("[LanSync] UDP bind failed: {e}"));
+                return;
+            }
         };
+        log_native(
+            &app,
+            "INFO",
+            format!("[LanSync] listening on UDP:{DISCOVERY_PORT}, TCP:{}", state.lan_port),
+        );
 
         let recv_sock = Arc::clone(&udp_socket);
         let recv_state = Arc::clone(&state);
+        let recv_app = app.clone();
         tauri::async_runtime::spawn(async move {
             let mut buf = [0u8; 4096];
             loop {
@@ -242,9 +253,9 @@ pub fn init(app: AppHandle) {
                 };
                 let peer = LanPeer {
                     device_id: beacon.device_id.clone(),
-                    device_name: beacon.device_name,
+                    device_name: beacon.device_name.clone(),
                     platform: beacon.platform,
-                    ip,
+                    ip: ip.clone(),
                     lan_port: beacon.lan_port,
                     is_playing: beacon.is_playing,
                     track_urn: beacon.track_urn,
@@ -257,13 +268,23 @@ pub fn init(app: AppHandle) {
                     last_seen: Some(Instant::now()),
                 };
                 let mut peers = recv_state.peers.write().await;
+                let is_new = !peers.contains_key(&beacon.device_id);
                 peers.insert(beacon.device_id, peer);
+                if is_new {
+                    log_native(
+                        &recv_app,
+                        "INFO",
+                        format!("[LanSync] discovered peer {} ({ip}:{})", beacon.device_name, beacon.lan_port),
+                    );
+                }
             }
         });
 
         let bcast_addr: SocketAddr = format!("255.255.255.255:{DISCOVERY_PORT}")
             .parse()
             .unwrap();
+        let mcast_addr: SocketAddr = SocketAddr::new(IpAddr::V4(MULTICAST_ADDR), DISCOVERY_PORT);
+        let mut logged_send_err = false;
         loop {
             {
                 let mut peers = state.peers.write().await;
@@ -291,7 +312,16 @@ pub fn init(app: AppHandle) {
                     updated_at: now_unix_ms(),
                 };
                 if let Ok(bytes) = serde_json::to_vec(&beacon) {
+                    if let Err(e) = udp_socket.send_to(&bytes, mcast_addr).await
+                        && !logged_send_err
+                    {
+                        logged_send_err = true;
+                        log_native(&app, "WARN", format!("[LanSync] multicast send failed: {e}"));
+                    }
                     let _ = udp_socket.send_to(&bytes, bcast_addr).await;
+                    if let Some(subnet_bcast) = detect_subnet_broadcast(DISCOVERY_PORT) {
+                        let _ = udp_socket.send_to(&bytes, subnet_bcast).await;
+                    }
                 }
             }
 
@@ -303,7 +333,19 @@ pub fn init(app: AppHandle) {
 async fn bind_udp_discovery() -> std::io::Result<UdpSocket> {
     let sock = UdpSocket::bind(format!("0.0.0.0:{DISCOVERY_PORT}")).await?;
     sock.set_broadcast(true)?;
+    let _ = sock.join_multicast_v4(MULTICAST_ADDR, Ipv4Addr::UNSPECIFIED);
+    let _ = sock.set_multicast_loop_v4(false);
     Ok(sock)
+}
+
+fn detect_subnet_broadcast(port: u16) -> Option<SocketAddr> {
+    let probe = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    probe.connect("8.8.8.8:80").ok()?;
+    let IpAddr::V4(local_ip) = probe.local_addr().ok()?.ip() else {
+        return None;
+    };
+    let [a, b, c, _] = local_ip.octets();
+    Some(SocketAddr::new(IpAddr::V4(Ipv4Addr::new(a, b, c, 255)), port))
 }
 
 #[tauri::command]
