@@ -10,6 +10,7 @@ mod scapi;
 mod shared;
 mod touchbar;
 mod track_cache;
+mod updater;
 mod yt;
 
 use std::sync::{Arc, Mutex};
@@ -264,6 +265,8 @@ pub fn run() {
             network::edge::edge_note,
             lan_sync::lan_set_state,
             lan_sync::lan_list_peers,
+            updater::check_app_update,
+            updater::install_app_update,
             lan_sync::lan_send_command,
         ])
         .run(tauri::generate_context!())
