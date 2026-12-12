@@ -36,7 +36,23 @@ export const useLanSyncStore = create<LanSyncStore>((set) => ({
 }));
 
 let initialized = false;
-let autoJoinedOnce = false;
+
+function seekWhenReady(targetUrn: string, targetSec: number): void {
+  if (targetSec <= 1.5) return;
+  let attempts = 0;
+  const timer = setInterval(() => {
+    attempts += 1;
+    const { currentTrack, isPlaying } = usePlayerStore.getState();
+    if (currentTrack?.urn === targetUrn && isPlaying) {
+      seek(targetSec);
+      clearInterval(timer);
+      return;
+    }
+    if (attempts >= 30) {
+      clearInterval(timer);
+    }
+  }, 150);
+}
 
 async function pushLocalState(): Promise<void> {
   const userUrn = useAuthStore.getState().user?.urn ?? null;
@@ -72,12 +88,16 @@ export async function sendLanCommand(
 
 export async function pullPlaybackFromPeer(peer: LanPeer): Promise<void> {
   if (!peer.trackUrn) return;
+  const driftMs = peer.isPlaying ? Math.max(0, Date.now() - peer.updatedAt) : 0;
+  const targetSec = (peer.positionMs + driftMs) / 1000;
   const track = await api<Track>(`/tracks/${encodeURIComponent(peer.trackUrn)}`);
-  usePlayerStore.getState().play(track, [track]);
-  if (peer.positionMs > 1500) {
-    setTimeout(() => seek(peer.positionMs / 1000), 350);
+  if (peer.isPlaying) {
+    await sendLanCommand(peer, { action: 'pause' }).catch(() => {});
   }
+  usePlayerStore.getState().play(track, [track]);
+  seekWhenReady(track.urn, targetSec);
   useLanSyncStore.getState().setActivePeerId(null);
+  void pushLocalState();
 }
 
 export async function transferPlaybackToPeer(peer: LanPeer): Promise<void> {
@@ -104,20 +124,12 @@ export function initLanSync(): void {
   void pushLocalState();
   const stateTimer = setInterval(() => {
     void pushLocalState();
-  }, 2000);
+  }, 1000);
 
   const peerTimer = setInterval(async () => {
     if (!useAuthStore.getState().user?.urn) return;
-    const peers = await refreshLanPeers();
-    if (!autoJoinedOnce && peers.length > 0) {
-      const playingPeer = peers.find((p) => p.isPlaying && p.trackUrn);
-      const { currentTrack, isPlaying } = usePlayerStore.getState();
-      if (playingPeer && !currentTrack && !isPlaying) {
-        autoJoinedOnce = true;
-        void pullPlaybackFromPeer(playingPeer).catch(() => {});
-      }
-    }
-  }, 3000);
+    await refreshLanPeers();
+  }, 1000);
 
   usePlayerStore.subscribe((s, prev) => {
     if (s.currentTrack?.urn !== prev.currentTrack?.urn || s.isPlaying !== prev.isPlaying) {
@@ -169,10 +181,12 @@ export function initLanSync(): void {
         break;
       case 'transfer':
         if (cmd.track) {
+          useLanSyncStore.getState().setActivePeerId(null);
           player.play(cmd.track, cmd.queue?.length ? cmd.queue : [cmd.track]);
           if (typeof cmd.positionMs === 'number' && cmd.positionMs > 1500) {
-            setTimeout(() => seek(cmd.positionMs! / 1000), 350);
+            seekWhenReady(cmd.track.urn, cmd.positionMs / 1000);
           }
+          void pushLocalState();
         }
         break;
     }
