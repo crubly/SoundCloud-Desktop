@@ -415,10 +415,28 @@ impl AnonClient {
             .map_err(|e| format!("request: {e}"))?;
 
         let status = resp.status();
-        if !status.is_success() {
-            return Err(format!("HTTP {status}"));
+        if status.is_success() {
+            return resp.json::<T>().await.map_err(|e| format!("decode: {e}"));
         }
-        resp.json::<T>().await.map_err(|e| format!("decode: {e}"))
+
+        if matches!(status.as_u16(), 401 | 403 | 404) {
+            let anon_resp = self
+                .client
+                .get(url)
+                .header("User-Agent", SC_USER_AGENT)
+                .send()
+                .await
+                .map_err(|e| format!("request: {e}"))?;
+            if anon_resp.status().is_success() {
+                return anon_resp
+                    .json::<T>()
+                    .await
+                    .map_err(|e| format!("decode: {e}"));
+            }
+            return Err(format!("HTTP {}", anon_resp.status()));
+        }
+
+        Err(format!("HTTP {status}"))
     }
 }
 
