@@ -100,14 +100,22 @@ export function purgeDislikedFromQueue(urn: string): void {
   }
 
   if (isCurrent) {
-    const nextIdx = Math.min(idx, queue.length - 1);
-    usePlayerStore.setState({
-      queue,
-      originalQueue,
-      queueIndex: nextIdx,
-      currentTrack: queue[nextIdx],
-      isPlaying: state.isPlaying,
-    });
+    if (idx < queue.length) {
+      usePlayerStore.setState({
+        queue,
+        originalQueue,
+        queueIndex: idx,
+        currentTrack: queue[idx],
+        isPlaying: state.isPlaying,
+      });
+    } else {
+      usePlayerStore.setState({
+        queue,
+        originalQueue,
+        queueIndex: queue.length - 1,
+      });
+      usePlayerStore.getState().next();
+    }
   } else {
     const qi = idx < state.queueIndex ? state.queueIndex - 1 : state.queueIndex;
     usePlayerStore.setState({ queue, originalQueue, queueIndex: qi });

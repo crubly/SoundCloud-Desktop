@@ -264,7 +264,11 @@ export const usePlayerStore = create<PlayerState>()(
             uniqueQueue.push(item);
           }
           const { shuffle } = get();
-          const idx = uniqueQueue.findIndex((t) => t.urn === track.urn);
+          let idx = uniqueQueue.findIndex((t) => t.urn === track.urn);
+          if (idx < 0 && track?.urn) {
+            uniqueQueue.unshift(track);
+            idx = 0;
+          }
           const realIdx = idx >= 0 ? idx : 0;
 
           if (shuffle) {
@@ -289,12 +293,21 @@ export const usePlayerStore = create<PlayerState>()(
           }
         } else {
           const { queue: currentQueue } = get();
-          set({
-            currentTrack: track,
-            queue: [...currentQueue, track],
-            queueIndex: currentQueue.length,
-            isPlaying: true,
-          });
+          const existingIdx = currentQueue.findIndex((t) => t.urn === track.urn);
+          if (existingIdx >= 0) {
+            set({
+              currentTrack: track,
+              queueIndex: existingIdx,
+              isPlaying: true,
+            });
+          } else {
+            set({
+              currentTrack: track,
+              queue: [...currentQueue, track],
+              queueIndex: currentQueue.length,
+              isPlaying: true,
+            });
+          }
         }
       },
 
