@@ -2,6 +2,7 @@ import { lazy, type ReactNode, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { SessionRecoveryModal } from './components/auth/SessionRecoveryModal';
 import { HostStatusBanner } from './components/host-status/HostStatusBanner';
 import { HostStatusModal } from './components/host-status/HostStatusModal';
 import { AppShell } from './components/layout/AppShell';
@@ -109,6 +110,7 @@ export default function App() {
       <BrowserRouter>
         {/* Внутри Router ради navigate('/offline'). */}
         <HostStatusModal />
+        <SessionRecoveryModal />
         <HostStatusBanner />
         <Suspense fallback={null}>
           <NewsToast />
