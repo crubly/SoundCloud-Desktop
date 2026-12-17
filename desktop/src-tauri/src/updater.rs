@@ -132,6 +132,7 @@ pub async fn install_app_update(
     let dest_path = temp_dir.join(&asset_name);
 
     let client = wreq::Client::builder()
+        .redirect(wreq::redirect::Policy::limited(10))
         .timeout(std::time::Duration::from_secs(300))
         .build()
         .map_err(|e| format!("http client error: {e}"))?;

@@ -1,4 +1,4 @@
-import appIcon from '../../assets/app-icon.png';
+import appIcon from '../../../src-tauri/icons/icon.png';
 import { useUpdaterStore } from '../../lib/updater';
 
 export function UpdateOverlay() {

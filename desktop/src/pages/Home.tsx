@@ -41,7 +41,7 @@ export function Home() {
               onClick={() => void startUpdate()}
               className="rounded-xl bg-white px-3.5 py-1.5 text-xs font-semibold text-black transition hover:bg-white/90 active:scale-[0.98]"
             >
-              Обновить
+              {t('common.update', 'Update')}
             </button>
             <button
               type="button"
