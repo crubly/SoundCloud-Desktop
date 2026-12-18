@@ -8,7 +8,7 @@ import { HostStatusModal } from './components/host-status/HostStatusModal';
 import { AppShell } from './components/layout/AppShell';
 import { ThemeProvider } from './components/ThemeProvider';
 import { UpdateOverlay } from './components/ui/UpdateOverlay';
-import { useUpdaterStore } from './lib/updater';
+import { initUpdater } from './lib/updater';
 import { useAppStatusStore } from './stores/app-status';
 import { type StartupPage, useSettingsStore } from './stores/settings';
 
@@ -72,7 +72,7 @@ export default function App() {
   // always rendered and works against the public SoundCloud API.
 
   useEffect(() => {
-    void useUpdaterStore.getState().check();
+    initUpdater();
     const syncOnline = () => {
       const online = navigator.onLine;
       const appStatus = useAppStatusStore.getState();

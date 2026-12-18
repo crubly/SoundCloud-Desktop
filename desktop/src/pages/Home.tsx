@@ -9,13 +9,13 @@ import { WaveFrame } from '../components/home/WaveFrame';
 import { useSoundprint } from '../components/library/useSoundprint';
 import { SoundWaveLockOverlay } from '../components/music/soundwave';
 import { useLikedTracks } from '../lib/hooks';
-import { useUpdaterStore } from '../lib/updater';
+import { useLikesSyncStore } from '../lib/sync-progress';
 import { useAuthStore } from '../stores/auth';
 
 export function Home() {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
-  const { updateInfo, dismissed, startUpdate, dismiss } = useUpdaterStore();
+  const { syncing, loaded } = useLikesSyncStore();
   const likedTracksQuery = useLikedTracks(100);
 
   const [genre, setGenre] = useState<string | null>(null);
@@ -30,36 +30,17 @@ export function Home() {
     <WaveFrame>
       <style>{RIVER_KEYFRAMES}</style>
 
-      {updateInfo?.available && !dismissed && (
-        <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-white/[0.1] bg-white/[0.06] px-4 py-2.5 backdrop-blur-md">
-          <div className="text-xs font-medium text-white/85">
-            v{updateInfo.latestVersion}
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void startUpdate()}
-              className="rounded-xl bg-white px-3.5 py-1.5 text-xs font-semibold text-black transition hover:bg-white/90 active:scale-[0.98]"
-            >
-              {t('common.update', 'Update')}
-            </button>
-            <button
-              type="button"
-              onClick={dismiss}
-              className="rounded-xl px-2 py-1.5 text-xs text-white/50 transition hover:bg-white/[0.08] hover:text-white/80"
-              aria-label="Dismiss"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Apple Music Tahoe Page Title */}
-      <header className="pt-1">
+      <header className="pt-1 flex items-center justify-between gap-3">
         <h1 className="text-[34px] font-bold tracking-tight text-white leading-none">
           {t('nav.home')}
         </h1>
+        {syncing && (
+          <div className="flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.05] px-3 py-1 text-[11.5px] text-white/70 tabular-nums">
+            <span className="size-2 rounded-full bg-white/70 animate-pulse" />
+            <span>{loaded}</span>
+          </div>
+        )}
       </header>
 
       <HomePlaylists likedTracks={likedShelfTracks} />

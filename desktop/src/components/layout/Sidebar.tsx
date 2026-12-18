@@ -24,6 +24,7 @@ import {
   Users,
 } from '../../lib/icons';
 import { isMac } from '../../lib/platform';
+import { useUpdaterStore } from '../../lib/updater';
 import { useAuthStore } from '../../stores/auth';
 import { useLocalPlaylists } from '../../stores/playlists';
 import { useSettingsStore } from '../../stores/settings';
@@ -96,6 +97,7 @@ export const Sidebar = memo(function Sidebar() {
     return true;
   });
   const collapseLabel = collapsed ? t('nav.expand') : t('nav.collapse');
+  const { updateInfo, updating, startUpdate } = useUpdaterStore();
 
   return (
     <aside className="liquid-sidebar flex h-full shrink-0 flex-col overflow-hidden select-none">
@@ -116,6 +118,22 @@ export const Sidebar = memo(function Sidebar() {
 
       <div className="space-y-4 flex-1 overflow-y-auto overflow-x-hidden scrollbar-hide px-2.5 pb-3">
         <nav className="space-y-0.5">
+          {updateInfo?.available && (
+            <button
+              type="button"
+              disabled={updating}
+              onClick={() => void startUpdate()}
+              className="mb-1 flex w-full items-center gap-2.5 rounded-xl border border-blue-400/30 bg-blue-500/20 px-2.5 py-2 text-[13px] font-semibold text-blue-100 transition hover:bg-blue-500/30 disabled:opacity-50 cursor-pointer"
+              title={`${t('common.update', 'Update')} v${updateInfo.latestVersion}`}
+            >
+              <Download size={17} className="shrink-0 text-blue-300" />
+              {!collapsed && (
+                <span className="truncate">
+                  {t('common.update', 'Update')} v{updateInfo.latestVersion}
+                </span>
+              )}
+            </button>
+          )}
           {mainLinks.map(([to, Icon, key]) => (
             <SidebarLink key={to} to={to} label={t(key)} icon={<Icon size={17} />} />
           ))}
@@ -213,7 +231,7 @@ export const Sidebar = memo(function Sidebar() {
           type="button"
           onClick={() =>
             void changeAppLanguage(
-              i18n.language === 'ru' ? 'en' : i18n.language === 'tr' ? 'ru' : 'tr',
+              i18n.language === 'ru' ? 'pl' : i18n.language === 'pl' ? 'en' : 'ru',
             )
           }
           className="sidebar-tool"

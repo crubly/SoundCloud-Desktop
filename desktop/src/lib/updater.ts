@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { toast } from 'sonner';
 import { create } from 'zustand';
 
 export interface AppUpdateInfo {
@@ -29,6 +30,17 @@ interface UpdaterState {
 }
 
 let unlistenProgress: (() => void) | null = null;
+let notifiedVersion: string | null = null;
+let dailyTimer: ReturnType<typeof setInterval> | null = null;
+
+export function initUpdater(): void {
+  void useUpdaterStore.getState().check();
+  if (!dailyTimer) {
+    dailyTimer = setInterval(() => {
+      void useUpdaterStore.getState().check();
+    }, 24 * 60 * 60 * 1000);
+  }
+}
 
 export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   updateInfo: null,
@@ -45,6 +57,15 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
     try {
       const info = await invoke<AppUpdateInfo>('check_app_update');
       set({ updateInfo: info, checking: false });
+      if (info.available && info.latestVersion && notifiedVersion !== info.latestVersion) {
+        notifiedVersion = info.latestVersion;
+        toast.info(`v${info.latestVersion}`, {
+          action: {
+            label: 'Update',
+            onClick: () => void get().startUpdate(),
+          },
+        });
+      }
     } catch {
       set({ checking: false });
     }

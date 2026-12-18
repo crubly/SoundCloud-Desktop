@@ -6,7 +6,7 @@ import { Card } from '../primitives';
 const LANGUAGES = [
   { code: 'en', label: 'English' },
   { code: 'ru', label: 'Русский' },
-  { code: 'tr', label: 'Turkce' },
+  { code: 'pl', label: 'Polski' },
 ] as const;
 
 export function LanguageCard() {

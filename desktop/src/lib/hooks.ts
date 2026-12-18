@@ -11,6 +11,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Track } from '../stores/player';
 import { api } from './api';
+import { useLikesSyncStore } from './sync-progress';
 import { initLikedUrns } from './likes';
 import { rememberLikedTracks, rememberTracks } from './offline-index';
 import { fetchRelatedTracks } from './related';
@@ -297,23 +298,29 @@ export function fetchAllLikedTracks(
   if (_allLikesPromise && !onPage) return _allLikesPromise;
 
   const promise = (async () => {
+    useLikesSyncStore.getState().setSyncing(true, 0);
     const all: Track[] = [];
     const seen = new Set<string>();
-    for (let page = 1; ; page++) {
-      const data = await api<TrackPage>(pagedUrl('/me/likes/tracks', page, pageSize));
-      let added = 0;
-      for (const t of data.collection) {
-        if (!t?.urn || seen.has(t.urn)) continue;
-        seen.add(t.urn);
-        all.push(t);
-        added++;
+    try {
+      for (let page = 1; ; page++) {
+        const data = await api<TrackPage>(pagedUrl('/me/likes/tracks', page, pageSize));
+        let added = 0;
+        for (const t of data.collection) {
+          if (!t?.urn || seen.has(t.urn)) continue;
+          seen.add(t.urn);
+          all.push(t);
+          added++;
+        }
+        useLikesSyncStore.getState().setSyncing(true, all.length);
+        void rememberTracks(data.collection);
+        onPage?.(data.collection);
+        if (!data.has_more || added === 0 || page >= 30) break;
       }
-      void rememberTracks(data.collection);
-      onPage?.(data.collection);
-      if (!data.has_more || added === 0 || page >= 30) break;
+      void rememberLikedTracks(all);
+      return all;
+    } finally {
+      useLikesSyncStore.getState().setSyncing(false, all.length);
     }
-    void rememberLikedTracks(all);
-    return all;
   })();
 
   if (!onPage) {
