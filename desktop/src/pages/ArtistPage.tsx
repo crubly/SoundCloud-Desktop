@@ -58,7 +58,7 @@ export function ArtistPage() {
     out.push({
       id: 'related',
       label: t('artist.related'),
-      count: artist.related_artists.length,
+      count: artist.related_artists?.length ?? 0,
     });
     out.push({ id: 'about', label: t('artist.about'), count: undefined });
     return out;

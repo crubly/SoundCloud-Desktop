@@ -1142,7 +1142,17 @@ async fn route_catalog(
         ["artists", id] => {
             let id = strip_urn(id);
             match c.get(&format!("/users/{id}"), &[]).await {
-                Ok(v) => Ok(v),
+                Ok(mut v) => {
+                    if let Some(obj) = v.as_object_mut() {
+                        let tc = obj.get("track_count").and_then(|x| x.as_u64()).unwrap_or(0);
+                        let pc = obj.get("playlist_count").and_then(|x| x.as_u64()).unwrap_or(0);
+                        obj.entry("track_count_primary").or_insert_with(|| json!(tc));
+                        obj.entry("track_count_featured").or_insert_with(|| json!(0));
+                        obj.entry("album_count").or_insert_with(|| json!(pc));
+                        obj.entry("related_artists").or_insert_with(|| json!([]));
+                    }
+                    Ok(v)
+                }
                 Err(_) => Ok(default_user()),
             }
         }
