@@ -32,16 +32,24 @@
     "stationUnavailable": "This station is unavailable. Try another one."
   },
   "nav": {
-    "home": "Home",
-    "search": "Search",
+    "home": "Główna",
+    "search": "Szukaj",
     "discover": "Discover",
-    "library": "Library",
+    "library": "Biblioteka",
     "star": "STAR",
     "offline": "Offline",
     "following": "Following",
-    "settings": "Settings",
-    "collapse": "Collapse",
-    "expand": "Expand"
+    "settings": "Ustawienia",
+    "collapse": "Zwiń",
+    "expand": "Rozwiń",
+    "new": "Nowości",
+    "radio": "Radio",
+    "artists": "Artyści",
+    "albums": "Albumy",
+    "songs": "Utwory",
+    "playlists": "Playlisty",
+    "allPlaylists": "Wszystkie playlisty",
+    "favouriteSongs": "Ulubione utwory"
   },
   "sidebar": {
     "quickAccess": "Quick Access",
@@ -783,7 +791,10 @@
     "bar_cluster": "Recommendations cluster",
     "bar_clusterDesc": "Related tracks suggestions",
     "bar_timeline": "Timeline",
-    "bar_timelineDesc": "Progress bar with times"
+    "bar_timelineDesc": "Progress bar with times",
+    "updates": "Aktualizacje",
+    "currentVersion": "Aktualna wersja",
+    "checkUpdates": "Sprawdź aktualizacje"
   },
   "eq": {
     "title": "Equalizer",
@@ -839,16 +850,20 @@
     "download": "Download"
   },
   "common": {
-    "loading": "Loading...",
-    "error": "Something went wrong",
+    "loading": "Ładowanie...",
+    "error": "Błąd",
     "retry": "Retry",
     "seeAll": "See All",
-    "cancel": "Cancel",
+    "cancel": "Anuluj",
     "close": "Close",
     "back": "Back",
     "empty": "Nothing here yet",
     "expand": "Read more",
-    "collapse": "Collapse"
+    "collapse": "Collapse",
+    "save": "Zapisz",
+    "delete": "Usuń",
+    "edit": "Edytuj",
+    "update": "Aktualizuj"
   },
   "star": {
     "title": "Star Subscription",

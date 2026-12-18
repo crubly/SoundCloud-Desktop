@@ -11,6 +11,7 @@ import { PerformanceCard } from './cards/PerformanceCard';
 import { PlaybackCard } from './cards/PlaybackCard';
 import { SoundForgeCard } from './cards/SoundForgeCard';
 import { StartupCard } from './cards/StartupCard';
+import { UpdatesCard } from './cards/UpdatesCard';
 import { ThemeCard } from './cards/ThemeCard';
 import { TouchBarCard } from './cards/TouchBarCard';
 
@@ -41,6 +42,7 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
         <AccountCard />
         <LanguageCard />
         <StartupCard />
+        <UpdatesCard />
       </>
     ),
   },

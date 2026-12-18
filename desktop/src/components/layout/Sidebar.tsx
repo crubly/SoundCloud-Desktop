@@ -123,10 +123,10 @@ export const Sidebar = memo(function Sidebar() {
               type="button"
               disabled={updating}
               onClick={() => void startUpdate()}
-              className="mb-1 flex w-full items-center gap-2.5 rounded-xl border border-blue-400/30 bg-blue-500/20 px-2.5 py-2 text-[13px] font-semibold text-blue-100 transition hover:bg-blue-500/30 disabled:opacity-50 cursor-pointer"
+              className="mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-blue-400 transition hover:bg-white/[0.04] hover:text-blue-300 disabled:opacity-50 cursor-pointer"
               title={`${t('common.update', 'Update')} v${updateInfo.latestVersion}`}
             >
-              <Download size={17} className="shrink-0 text-blue-300" />
+              <Download size={17} className="shrink-0 text-blue-400" />
               {!collapsed && (
                 <span className="truncate">
                   {t('common.update', 'Update')} v{updateInfo.latestVersion}
