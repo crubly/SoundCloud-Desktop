@@ -79,6 +79,17 @@ if [[ -n "$FOREIGN" ]]; then
 fi
 
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
+
+# Smoke test from a relocated copy: resources must resolve inside the .app,
+# not via the build directory SwiftPM bakes into Bundle.module.
+SMOKE="$(mktemp -d)"
+ditto "$APP" "$SMOKE/SoundCloud.app"
+if ! SC_SELFTEST=1 "$SMOKE/SoundCloud.app/Contents/MacOS/SoundCloud"; then
+  rm -rf "$SMOKE"
+  echo "✗ packaged app failed its self-test" >&2
+  exit 1
+fi
+rm -rf "$SMOKE"
 echo "✓ $APP"
 
 if [[ "${SC_DMG:-}" == 1 ]]; then

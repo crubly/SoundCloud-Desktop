@@ -64,8 +64,9 @@ final class Localizer {
     }
 
     private static func load(_ lang: String) -> [String: String] {
-        guard let url = Bundle.module.url(forResource: lang, withExtension: "json", subdirectory: "locales")
-            ?? Bundle.module.url(forResource: lang, withExtension: "json"),
+        let bundle = AppResources.bundle
+        guard let url = bundle.url(forResource: lang, withExtension: "json", subdirectory: "locales")
+            ?? bundle.url(forResource: lang, withExtension: "json"),
             let data = try? Data(contentsOf: url),
             let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return [:] }
@@ -89,4 +90,23 @@ final class Localizer {
 /// Shorthand: `L("nav.home")`, `L("track.plays", ["count": 3])`.
 func L(_ key: String, _ vars: [String: CustomStringConvertible] = [:], fallback: String? = nil) -> String {
     Localizer.shared.t(key, vars, fallback: fallback)
+}
+
+/// SwiftPM resource bundle lookup that works inside a packaged .app.
+/// `Bundle.module` only checks `<App>.app/<name>.bundle` and the build
+/// directory baked in at compile time (it traps if neither exists), but the
+/// bundle script ships it in `Contents/Resources`.
+enum AppResources {
+    static let bundleName = "SoundCloudNative_SoundCloud.bundle"
+
+    /// The resource bundle inside the packaged app, if present.
+    static var packaged: Bundle? {
+        let candidates = [Bundle.main.resourceURL, Bundle.main.bundleURL].compactMap { $0 }
+        for base in candidates {
+            if let b = Bundle(url: base.appendingPathComponent(bundleName)) { return b }
+        }
+        return nil
+    }
+
+    static let bundle: Bundle = packaged ?? Bundle.module
 }
