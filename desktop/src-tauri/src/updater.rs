@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter};
+use crate::host::{AppHandle, Emitter};
 use tokio::io::AsyncWriteExt;
 
 const RELEASES_LATEST_URL: &str =
@@ -64,7 +64,7 @@ fn pick_asset_for_platform(assets: &[GithubAsset]) -> Option<&GithubAsset> {
     assets.iter().find(|a| a.name.ends_with(suffix))
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn check_app_update(app: AppHandle) -> Result<AppUpdateInfo, String> {
     let current_version = app.package_info().version.to_string();
 
@@ -117,7 +117,7 @@ fn emit_progress(app: &AppHandle, stage: &str, percent: u8) {
     );
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn install_app_update(
     app: AppHandle,
     download_url: String,

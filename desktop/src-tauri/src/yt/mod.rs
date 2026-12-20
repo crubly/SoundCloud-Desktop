@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex as StdMutex};
 
 use serde_json::json;
-use tauri::Emitter;
+use crate::host::Emitter;
 use tokio::sync::{Mutex, Notify};
 
 pub use commands::*;
@@ -31,7 +31,7 @@ pub struct YtState {
     /// Scratch dir: the managed yt-dlp binary + in-flight downloads (swept at
     /// startup, so a crash mid-download leaves nothing half-named behind).
     pub work_dir: PathBuf,
-    app_handle: Arc<StdMutex<Option<crate::rt::AppHandle>>>,
+    app_handle: Arc<StdMutex<Option<crate::host::AppHandle>>>,
     /// Cached binary resolution: `None` = not attempted yet, `Some(None)` =
     /// attempted and unavailable (offline / unsupported target).
     binary: Arc<Mutex<Option<Option<ytdlp::YtDlp>>>>,
@@ -67,7 +67,7 @@ fn sweep_stale(work_dir: &std::path::Path) {
 }
 
 impl YtState {
-    pub fn set_app_handle(&mut self, handle: crate::rt::AppHandle) {
+    pub fn set_app_handle(&mut self, handle: crate::host::AppHandle) {
         if let Ok(mut slot) = self.app_handle.lock() {
             *slot = Some(handle);
         }

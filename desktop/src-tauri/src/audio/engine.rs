@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use tauri::State;
+use crate::host::State;
 use tokio::task;
 
 use crate::audio::decode::{create_player_from_bytes, resolve_normalization_gain};

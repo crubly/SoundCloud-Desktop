@@ -52,12 +52,12 @@ pub struct ServerState {
     pub proxy_port: u16,
 }
 
-#[tauri::command]
-pub fn get_server_ports(state: tauri::State<'_, std::sync::Arc<ServerState>>) -> (u16, u16) {
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
+pub fn get_server_ports(state: crate::host::State<'_, std::sync::Arc<ServerState>>) -> (u16, u16) {
     (state.static_port, state.proxy_port)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn get_local_ipc_token() -> String {
     local_ipc_token().to_string()
 }

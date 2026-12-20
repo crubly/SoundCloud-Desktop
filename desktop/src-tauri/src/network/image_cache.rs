@@ -260,13 +260,13 @@ async fn dir_size(path: &Path) -> u64 {
     total
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn image_cache_size() -> u64 {
     let Some(state) = STATE.get() else { return 0 };
     dir_size(&state.dir).await
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn image_cache_clear() -> Result<(), String> {
     let Some(state) = STATE.get() else {
         return Err("image cache not ready".into());

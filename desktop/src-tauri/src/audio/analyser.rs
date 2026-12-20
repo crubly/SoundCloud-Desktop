@@ -24,8 +24,8 @@ use rodio::source::SeekError;
 use rodio::Source;
 use rustfft::num_complex::Complex;
 use rustfft::FftPlanner;
-use crate::rt::AppHandle;
-use tauri::Emitter;
+use crate::host::AppHandle;
+use crate::host::Emitter;
 
 use crate::audio::types::{ChannelCount, SampleRate};
 

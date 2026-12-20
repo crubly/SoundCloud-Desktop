@@ -1,4 +1,4 @@
-use tauri::State;
+use crate::host::State;
 
 use crate::track_cache::state::{
     CacheInventoryEntry, CacheRequest, LikeCacheEntry, TrackCacheEntry, TrackCacheState,
@@ -53,7 +53,7 @@ pub struct PreloadEntry {
     pub duration_ms: Option<u64>,
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn track_ensure_cached(
     request: EnsureCachedRequest,
     state: State<'_, TrackCacheState>,
@@ -88,7 +88,7 @@ pub struct ExportOptionsPayload {
 /// Download-to-file. Pulls from the clean m4a cache, transcoding raw bytes or
 /// fetching from streaming as needed, applies optional speed/EQ DSP and format,
 /// and embeds `cover_url` when possible.
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn track_export(
     request: EnsureCachedRequest,
     dest_path: String,
@@ -125,22 +125,22 @@ pub async fn track_export(
         .await
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn track_is_cached(urn: String, state: State<'_, TrackCacheState>) -> bool {
     state.is_cached(&urn)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn track_transcode_status(state: State<'_, TrackCacheState>) -> TranscodeStatus {
     state.transcode_status()
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn track_get_cache_path(urn: String, state: State<'_, TrackCacheState>) -> Option<String> {
     state.get_cache_path(&urn)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn track_get_cache_info(
     urn: String,
     state: State<'_, TrackCacheState>,
@@ -148,7 +148,7 @@ pub fn track_get_cache_info(
     state.get_cache_entry(&urn)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn track_preload(
     entries: Vec<PreloadEntry>,
     state: State<'_, TrackCacheState>,
@@ -203,47 +203,47 @@ pub async fn track_preload(
     Ok(())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn track_cache_size(state: State<'_, TrackCacheState>) -> u64 {
     state.cache_size()
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn track_liked_cache_size(state: State<'_, TrackCacheState>) -> u64 {
     state.liked_cache_size()
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn track_clear_cache(state: State<'_, TrackCacheState>) {
     state.clear_cache();
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn track_remove_cached(urn: String, state: State<'_, TrackCacheState>) -> bool {
     state.remove_cached(&urn)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn track_clear_liked_cache(state: State<'_, TrackCacheState>) {
     state.clear_liked_cache();
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn track_list_cached(state: State<'_, TrackCacheState>) -> Vec<String> {
     state.list_cached_urns()
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn track_cache_inventory(state: State<'_, TrackCacheState>) -> Vec<CacheInventoryEntry> {
     state.cache_inventory()
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn track_enforce_cache_limit(limit_mb: u64, state: State<'_, TrackCacheState>) {
     state.enforce_limit(limit_mb);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn track_cache_likes(
     entries: Vec<LikeCacheEntry>,
     state: State<'_, TrackCacheState>,
@@ -257,12 +257,12 @@ pub async fn track_cache_likes(
     Ok(())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn track_cache_likes_running(state: State<'_, TrackCacheState>) -> bool {
     state.cache_likes_running()
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn track_cancel_cache_likes(state: State<'_, TrackCacheState>) {
     state.cancel_cache_likes();
 }

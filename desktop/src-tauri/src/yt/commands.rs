@@ -1,4 +1,4 @@
-use tauri::State;
+use crate::host::State;
 
 use super::download::{YtAudioReady, ensure_audio, video_id_ok};
 use super::resolve::YtVideoMeta;
@@ -21,7 +21,7 @@ async fn runnable(state: &YtState) -> Result<super::ytdlp::YtDlp, String> {
         .ok_or_else(|| "yt-dlp unavailable".to_string())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn yt_search(
     query: String,
     limit: Option<u32>,
@@ -35,7 +35,7 @@ pub async fn yt_search(
     super::search::search(&yt, query, limit.unwrap_or(DEFAULT_SEARCH_LIMIT)).await
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn yt_resolve(url: String, state: State<'_, YtState>) -> Result<YtVideoMeta, String> {
     let yt = runnable(&state).await?;
     super::resolve::resolve(&yt, url.trim()).await
@@ -44,7 +44,7 @@ pub async fn yt_resolve(url: String, state: State<'_, YtState>) -> Result<YtVide
 /// Blocking "make it playable" — downloads + converts on a miss, instant on a
 /// cache hit. The player awaits this before `audio_load_file`, exactly like the
 /// SoundCloud `track_ensure_cached` path.
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn yt_ensure_audio(
     id: String,
     state: State<'_, YtState>,

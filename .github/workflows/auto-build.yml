@@ -89,12 +89,7 @@ jobs:
           - platform: ubuntu-22.04-arm
             args: ""
             job_name: linux-arm64
-          - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
-            job_name: macos-arm64
-          - platform: macos-latest
-            args: "--target x86_64-apple-darwin"
-            job_name: macos-amd64
+          # macOS builds the native SwiftUI app: see build-macos job.
           - platform: windows-latest
             args: ""
             job_name: windows-amd64
@@ -262,9 +257,15 @@ jobs:
           name: linux-flatpak
           path: soundcloud-desktop.flatpak
 
+  build-macos:
+    needs: version
+    uses: ./.github/workflows/build-macos-native.yml
+    with:
+      ref: main
+
   release:
-    needs: [version, build, flatpak]
-    if: always() && needs.build.result == 'success'
+    needs: [version, build, build-macos, flatpak]
+    if: always() && needs.build.result == 'success' && needs.build-macos.result == 'success'
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.published.outputs.tag }}

@@ -6,13 +6,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use tauri::Emitter;
+use crate::host::Emitter;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::RwLock;
 
 use crate::app::diagnostics::log_native;
-use crate::rt::AppHandle;
+use crate::host::AppHandle;
 
 const DISCOVERY_PORT: u16 = 45871;
 const MULTICAST_ADDR: Ipv4Addr = Ipv4Addr::new(239, 255, 45, 87);
@@ -152,7 +152,7 @@ pub fn init(app: AppHandle) {
     );
     let device_name = get_device_name();
 
-    tauri::async_runtime::spawn(async move {
+    crate::host::spawn(async move {
         let tcp = match TcpListener::bind("0.0.0.0:0").await {
             Ok(l) => l,
             Err(_) => return,
@@ -174,14 +174,14 @@ pub fn init(app: AppHandle) {
         // 1. TCP control server for incoming remote commands
         let tcp_state = Arc::clone(&state);
         let tcp_app = app.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::host::spawn(async move {
             loop {
                 let Ok((mut stream, _addr)) = tcp.accept().await else {
                     continue;
                 };
                 let st = Arc::clone(&tcp_state);
                 let ap = tcp_app.clone();
-                tauri::async_runtime::spawn(async move {
+                crate::host::spawn(async move {
                     let mut buf = vec![0u8; 64 * 1024];
                     let Ok(n) = stream.read(&mut buf).await else {
                         return;
@@ -235,7 +235,7 @@ pub fn init(app: AppHandle) {
         let recv_sock = Arc::clone(&udp_socket);
         let recv_state = Arc::clone(&state);
         let recv_app = app.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::host::spawn(async move {
             let mut buf = [0u8; 4096];
             loop {
                 let Ok((n, from)) = recv_sock.recv_from(&mut buf).await else {
@@ -348,7 +348,7 @@ fn detect_subnet_broadcast(port: u16) -> Option<SocketAddr> {
     Some(SocketAddr::new(IpAddr::V4(Ipv4Addr::new(a, b, c, 255)), port))
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn lan_set_state(
     account_urn: Option<String>,
     is_playing: bool,
@@ -375,7 +375,7 @@ pub async fn lan_set_state(
     Ok(())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn lan_list_peers() -> Result<Vec<LanPeer>, String> {
     let Some(state) = LAN_STATE.get() else {
         return Ok(Vec::new());
@@ -401,7 +401,7 @@ pub async fn lan_list_peers() -> Result<Vec<LanPeer>, String> {
     Ok(matching)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn lan_send_command(
     ip: String,
     port: u16,

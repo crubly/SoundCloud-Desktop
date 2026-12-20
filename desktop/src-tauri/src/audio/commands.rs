@@ -1,5 +1,5 @@
-use crate::rt::AppHandle;
-use tauri::{Manager, State};
+use crate::host::AppHandle;
+use crate::host::{Manager, State};
 
 use crate::audio::device;
 use crate::audio::engine;
@@ -7,7 +7,7 @@ use crate::audio::state::AudioState;
 use crate::audio::timing;
 use crate::audio::types::{AudioLoadResult, AudioSink};
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn audio_load_file(
     path: String,
     cache_key: Option<String>,
@@ -30,7 +30,7 @@ pub async fn audio_load_file(
     .await
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn audio_load_url(
     url: String,
     session_id: Option<String>,
@@ -57,72 +57,72 @@ pub async fn audio_load_url(
     .await
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_play(state: State<'_, AudioState>) {
     engine::play(state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_pause(state: State<'_, AudioState>) {
     engine::pause(state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_stop(state: State<'_, AudioState>) {
     engine::stop(state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_seek(position: f64, state: State<'_, AudioState>) -> Result<(), String> {
     engine::seek(position, state)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_set_volume(volume: f64, state: State<'_, AudioState>) {
     engine::set_volume(volume, state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_set_playback_rate(rate: f64, state: State<'_, AudioState>) {
     engine::set_playback_rate(rate, state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_set_ab_loop(a: Option<f64>, b: Option<f64>, state: State<'_, AudioState>) {
     engine::set_ab_loop(a, b, state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_get_position(state: State<'_, AudioState>) -> f64 {
     engine::get_position(state)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_set_eq(enabled: bool, gains: Vec<f64>, state: State<'_, AudioState>) {
     engine::set_eq(enabled, gains, state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_set_stereo(width: f64, state: State<'_, AudioState>) {
     engine::set_stereo(width, state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_set_visualizer(enabled: bool, state: State<'_, AudioState>) {
     engine::set_visualizer(enabled, state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_set_normalization(enabled: bool, state: State<'_, AudioState>) {
     engine::set_normalization(enabled, state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_is_playing(state: State<'_, AudioState>) -> bool {
     engine::is_playing(state)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_set_metadata(
     title: String,
     artist: String,
@@ -135,20 +135,20 @@ pub fn audio_set_metadata(
 
 /// Enables/disables the native Touch Bar integration (karaoke lyrics +
 /// transport). The frontend only sends this on macOS.
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn touchbar_set_enabled(enabled: bool) {
     crate::touchbar::set_enabled(enabled);
 }
 
 /// Full touch-bar preference (mode / element order+visibility / always-lyrics).
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn touchbar_set_config(config: crate::touchbar::TouchBarConfig) {
     crate::touchbar::set_config(config);
 }
 
 /// Whether this Mac has a physical Touch Bar. The frontend only calls this on
 /// macOS; it gates the Touch Bar settings tab.
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn touchbar_supported() -> bool {
     crate::touchbar::supported()
 }
@@ -156,27 +156,27 @@ pub fn touchbar_supported() -> bool {
 /// Hard-clear the karaoke line on the Touch Bar. Called the instant the track
 /// changes so the previous song's lyrics never linger/attach to the new one,
 /// even in the "always show lyrics" (hold) mode.
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn touchbar_reset_lyrics() {
     crate::touchbar::reset_lyrics();
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_set_playback_state(playing: bool, state: State<'_, AudioState>) {
     engine::set_playback_state(playing, state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_set_media_position(position: f64, state: State<'_, AudioState>) {
     engine::set_media_position(position, state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_list_devices() -> Vec<AudioSink> {
     device::list_devices()
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_switch_device(
     device_name: Option<String>,
     state: State<'_, AudioState>,
@@ -184,34 +184,34 @@ pub fn audio_switch_device(
     device::switch_device(state, device_name)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_set_follow_default_output(follow: bool, state: State<'_, AudioState>) {
     device::set_follow_default_output(state, follow);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn save_track_to_path(cache_path: String, dest_path: String) -> Result<String, String> {
     engine::save_track_to_path(cache_path, dest_path).await
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_set_lyrics_timeline(
-    app: crate::rt::AppHandle,
+    app: crate::host::AppHandle,
     lines: Vec<crate::audio::types::LyricsTimingLine>,
     state: State<'_, AudioState>,
 ) {
     timing::audio_set_lyrics_timeline(app, lines, state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_clear_lyrics_timeline(
-    app: crate::rt::AppHandle,
+    app: crate::host::AppHandle,
     state: State<'_, AudioState>,
 ) {
     timing::audio_clear_lyrics_timeline(app, state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_set_comments_timeline(
     comments: Vec<crate::audio::types::FloatingCommentEvent>,
     state: State<'_, AudioState>,
@@ -219,12 +219,12 @@ pub fn audio_set_comments_timeline(
     timing::audio_set_comments_timeline(comments, state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_clear_comments_timeline(state: State<'_, AudioState>) {
     timing::audio_clear_comments_timeline(state);
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn audio_preview_play(
     path: String,
     volume: f64,
@@ -234,7 +234,7 @@ pub async fn audio_preview_play(
     engine::preview_play(path, volume, r#gen, state).await
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn audio_preview_stop(fade_ms: u64, r#gen: u64, state: State<'_, AudioState>) {
     engine::preview_stop(fade_ms, r#gen, state);
 }

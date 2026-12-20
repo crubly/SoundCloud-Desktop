@@ -13,11 +13,13 @@ use std::time::Duration;
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use crate::host::{Emitter, Manager, State};
+#[cfg(feature = "shell-tauri")]
+use tauri::{WebviewUrl, WebviewWindowBuilder};
 use tokio::sync::RwLock;
 
 use crate::app::diagnostics::log_native;
-use crate::rt::AppHandle;
+use crate::host::AppHandle;
 
 const SESSION_FILE: &str = "auth_session.json";
 const KEY_FILE: &str = "auth_key.bin";
@@ -482,7 +484,8 @@ async fn commit_auth_state(app: &AppHandle, store: &Arc<SessionStore>, new_state
     app.emit(EVENT, public).ok();
 }
 
-fn extract_cookies_from_webview(win: &tauri::WebviewWindow) -> Option<AuthState> {
+#[cfg(feature = "shell-tauri")]
+fn extract_cookies_from_webview(win: &crate::host::WebviewWindow) -> Option<AuthState> {
     let mut collected: Vec<StoredCookie> = Vec::new();
     let mut seen: HashSet<(String, String)> = HashSet::new();
 
@@ -700,12 +703,12 @@ fn format_cookies_export(state: &AuthState, format: &str) -> Result<String, Stri
     }
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn auth_status(state: State<'_, Arc<SessionStore>>) -> Result<AuthPublicState, String> {
     Ok(state.state.read().await.to_public())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn auth_set_session(
     token: String,
     app: AppHandle,
@@ -716,7 +719,7 @@ pub async fn auth_set_session(
     Ok(())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn auth_set_premium(
     premium: bool,
     app: AppHandle,
@@ -734,7 +737,7 @@ pub async fn auth_set_premium(
     Ok(())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn auth_logout(
     _api_base: String,
     app: AppHandle,
@@ -760,6 +763,7 @@ pub async fn auth_logout(
 /// Opens a regular SoundCloud login WebView window, watches for the `oauth_token`
 /// cookie, exports all `.soundcloud.com` cookies into `SessionStore`, and closes
 /// the window automatically once signed in.
+#[cfg(feature = "shell-tauri")]
 #[tauri::command]
 pub async fn sc_auth_login(
     app: AppHandle,
@@ -830,7 +834,7 @@ pub async fn sc_auth_login(
     Ok(completed)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn sc_auth_import_cookies(
     input: String,
     app: AppHandle,
@@ -842,7 +846,7 @@ pub async fn sc_auth_import_cookies(
     Ok(public)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn sc_auth_export_cookies(
     format: Option<String>,
     state: State<'_, Arc<SessionStore>>,
@@ -851,7 +855,7 @@ pub async fn sc_auth_export_cookies(
     format_cookies_export(&guard, format.as_deref().unwrap_or("header"))
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn sc_auth_save_cookies(
     path: String,
     format: Option<String>,
@@ -871,9 +875,8 @@ fn browser_nonce_slot() -> &'static RwLock<Option<(String, std::time::Instant)>>
     BROWSER_LOGIN_NONCE.get_or_init(|| RwLock::new(None))
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub async fn sc_auth_open_browser_login(app: AppHandle) -> Result<String, String> {
-    use tauri_plugin_opener::OpenerExt;
     let mut raw = [0u8; 16];
     random_bytes(&mut raw);
     let nonce = hex_encode(&raw);
@@ -881,8 +884,7 @@ pub async fn sc_auth_open_browser_login(app: AppHandle) -> Result<String, String
         let mut guard = browser_nonce_slot().write().await;
         *guard = Some((nonce.clone(), std::time::Instant::now()));
     }
-    app.opener()
-        .open_url(SC_SIGNIN_URL, None::<&str>)
+    crate::host::open_url(&app, SC_SIGNIN_URL)
         .map_err(|e| format!("Failed to open browser: {e}"))?;
     Ok(nonce)
 }
