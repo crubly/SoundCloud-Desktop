@@ -33,8 +33,10 @@ let package = Package(
                 .swiftLanguageMode(.v5),
             ],
             linkerSettings: [
-                .unsafeFlags(["-L\(coreLibDir)"]),
-                .linkedLibrary("soundcloud_desktop_lib"),
+                // Link the staticlib by path: with `-l` the linker prefers the
+                // cdylib sitting next to it and the app would depend on a
+                // dylib from the build machine (crash at launch elsewhere).
+                .unsafeFlags(["\(coreLibDir)/libsoundcloud_desktop_lib.a"]),
                 .linkedLibrary("iconv"),
                 .linkedLibrary("c++"),
                 .linkedLibrary("objc"),
