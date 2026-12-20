@@ -34,8 +34,8 @@ pub enum DiscordRpcMode {
     Activity,
 }
 
-#[tauri::command]
-pub fn discord_connect(state: tauri::State<'_, Arc<DiscordState>>) -> Result<bool, String> {
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
+pub fn discord_connect(state: crate::host::State<'_, Arc<DiscordState>>) -> Result<bool, String> {
     let mut guard = state.client.lock().map_err(|e| e.to_string())?;
     if guard.is_some() {
         return Ok(true);
@@ -54,8 +54,8 @@ pub fn discord_connect(state: tauri::State<'_, Arc<DiscordState>>) -> Result<boo
     }
 }
 
-#[tauri::command]
-pub fn discord_disconnect(state: tauri::State<'_, Arc<DiscordState>>) {
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
+pub fn discord_disconnect(state: crate::host::State<'_, Arc<DiscordState>>) {
     let Ok(mut guard) = state.client.lock() else {
         return;
     };
@@ -66,9 +66,9 @@ pub fn discord_disconnect(state: tauri::State<'_, Arc<DiscordState>>) {
     *guard = None;
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn discord_set_activity(
-    state: tauri::State<'_, Arc<DiscordState>>,
+    state: crate::host::State<'_, Arc<DiscordState>>,
     track: DiscordTrackInfo,
 ) -> Result<(), String> {
     let mut guard = state.client.lock().map_err(|e| e.to_string())?;
@@ -154,8 +154,8 @@ pub fn discord_set_activity(
     Ok(())
 }
 
-#[tauri::command]
-pub fn discord_clear_activity(state: tauri::State<'_, Arc<DiscordState>>) -> Result<(), String> {
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
+pub fn discord_clear_activity(state: crate::host::State<'_, Arc<DiscordState>>) -> Result<(), String> {
     let mut guard = state.client.lock().map_err(|e| e.to_string())?;
     if let Some(ref mut client) = *guard {
         client

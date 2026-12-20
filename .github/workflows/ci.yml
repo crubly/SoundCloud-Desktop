@@ -24,9 +24,6 @@ jobs:
           - platform: ubuntu-22.04
             args: ""
             job_name: linux
-          - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
-            job_name: macos
           - platform: windows-latest
             args: ""
             job_name: windows
@@ -247,3 +244,10 @@ jobs:
             desktop/src-tauri/target/**/release/bundle/msi/*.msi
             desktop/src-tauri/target/**/release/bundle/dmg/*.dmg
             desktop/src-tauri/target/**/release/bundle/macos/*.tar.gz
+
+  macos-native:
+    if: "!contains(github.event.head_commit.message, '!release')"
+    name: macOS (native)
+    uses: ./.github/workflows/build-macos-native.yml
+    with:
+      ref: ${{ github.sha }}

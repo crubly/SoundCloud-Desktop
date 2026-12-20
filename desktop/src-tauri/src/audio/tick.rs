@@ -1,8 +1,8 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use crate::rt::AppHandle;
-use tauri::{Emitter, Manager};
+use crate::host::AppHandle;
+use crate::host::{Emitter, Manager};
 
 use crate::app::diagnostics;
 use crate::audio::engine;

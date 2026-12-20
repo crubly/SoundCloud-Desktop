@@ -2,8 +2,8 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 
 use chrono::Local;
-use crate::rt::AppHandle;
-use tauri::Manager;
+use crate::host::AppHandle;
+use crate::host::Manager;
 
 const LOG_FILE_NAME: &str = "desktop.log";
 
@@ -50,7 +50,7 @@ pub fn mark_session_started(app: &AppHandle) {
     }
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn diagnostics_log(app: AppHandle, level: String, message: String) -> Result<(), String> {
     append_log_line(&app, &format_log_line(&level, &message))
 }
@@ -158,13 +158,13 @@ fn format_fd_snapshot(snapshot: &FdSnapshot) -> String {
 pub fn start_linux_fd_monitor(app: &AppHandle) {
     let handle = app.clone();
 
-    tauri::async_runtime::spawn(async move {
+    crate::host::spawn(async move {
         let mut high_water = 0usize;
         let mut last_warn_bucket = 0u64;
         let mut last_critical_bucket = 0u64;
 
         loop {
-            let snapshot = match tauri::async_runtime::spawn_blocking(read_fd_snapshot).await {
+            let snapshot = match crate::host::spawn_blocking(read_fd_snapshot).await {
                 Ok(Ok(snapshot)) => snapshot,
                 Ok(Err(err)) => {
                     log_native(&handle, "WARN", format!("[FD] Snapshot failed: {err}"));

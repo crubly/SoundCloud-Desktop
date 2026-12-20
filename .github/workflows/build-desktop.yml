@@ -100,12 +100,7 @@ jobs:
           - platform: windows-latest
             args: ""
             job_name: windows-amd64
-          - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
-            job_name: macos-arm64
-          - platform: macos-latest
-            args: "--target x86_64-apple-darwin"
-            job_name: macos-amd64
+          # macOS builds the native SwiftUI app: see build-macos job below.
     runs-on: ${{ matrix.platform }}
     env:
       # Без APPLE_CERTIFICATE / APPLE_SIGNING_IDENTITY / APPLE_ID сборка macOS
@@ -234,8 +229,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-macos:
+    needs: version
+    uses: ./.github/workflows/build-macos-native.yml
+    with:
+      ref: ${{ needs.version.outputs.tag }}
+
   release:
-    needs: [version, build]
+    needs: [version, build, build-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -17,12 +17,14 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use crate::host::Manager;
+#[cfg(feature = "shell-tauri")]
+use tauri::{WebviewUrl, WebviewWindowBuilder};
 use tokio::sync::{Mutex, RwLock};
 use warp::Filter;
 
 use crate::app::diagnostics::log_native;
-use crate::rt::AppHandle;
+use crate::host::AppHandle;
 
 const SC_API_V2: &str = "https://api-v2.soundcloud.com";
 const SC_WEB: &str = "https://soundcloud.com";
@@ -50,7 +52,7 @@ pub fn reset_sc_bridge(app: &AppHandle) {
     }
 }
 
-async fn ensure_sc_bridge(app: &AppHandle) -> Result<tauri::WebviewWindow, String> {
+async fn ensure_sc_bridge(app: &AppHandle) -> Result<crate::host::WebviewWindow, String> {
     if let Some(win) = app.get_webview_window(SC_BRIDGE_LABEL) {
         if !BRIDGE_READY.load(Ordering::Acquire) {
             for _ in 0..80 {
@@ -64,38 +66,7 @@ async fn ensure_sc_bridge(app: &AppHandle) -> Result<tauri::WebviewWindow, Strin
     }
 
     BRIDGE_READY.store(false, Ordering::Release);
-    let url: tauri::Url = SC_BRIDGE_URL.parse().map_err(|e| format!("bad url: {e}"))?;
-    let win = WebviewWindowBuilder::new(app, SC_BRIDGE_LABEL, WebviewUrl::External(url))
-        .title("sc-bridge")
-        .inner_size(320.0, 240.0)
-        .visible(false)
-        .skip_taskbar(true)
-        .focused(false)
-        .user_agent(SC_USER_AGENT)
-        .on_page_load(|_w, payload| {
-            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
-                BRIDGE_READY.store(true, Ordering::Release);
-            }
-        })
-        .on_document_title_changed(|_w, title| {
-            if let Some(rest) = title.strip_prefix("__SCB:") {
-                let mut parts = rest.splitn(3, ':');
-                if let (Some(id), Some(status_str), Some(body)) =
-                    (parts.next(), parts.next(), parts.next())
-                {
-                    let status = status_str.parse::<u16>().unwrap_or(0);
-                    let id = id.to_string();
-                    let body = body.to_string();
-                    if let Ok(mut map) = bridge_pending().try_lock()
-                        && let Some(tx) = map.remove(&id)
-                    {
-                        let _ = tx.send((status, body));
-                    }
-                }
-            }
-        })
-        .build()
-        .map_err(|e| format!("bridge build: {e}"))?;
+    let win = open_sc_bridge(app)?;
 
     for _ in 0..100 {
         if BRIDGE_READY.load(Ordering::Acquire) {
@@ -104,6 +75,65 @@ async fn ensure_sc_bridge(app: &AppHandle) -> Result<tauri::WebviewWindow, Strin
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     Ok(win)
+}
+
+/// Hidden bridge page finished loading (called by either shell).
+pub fn on_bridge_page_loaded() {
+    BRIDGE_READY.store(true, Ordering::Release);
+}
+
+/// Bridge page title changed: responses come back as `__SCB:{id}:{status}:{body}`.
+pub fn on_bridge_title(title: &str) {
+    if let Some(rest) = title.strip_prefix("__SCB:") {
+        let mut parts = rest.splitn(3, ':');
+        if let (Some(id), Some(status_str), Some(body)) = (parts.next(), parts.next(), parts.next())
+        {
+            let status = status_str.parse::<u16>().unwrap_or(0);
+            if let Ok(mut map) = bridge_pending().try_lock()
+                && let Some(tx) = map.remove(id)
+            {
+                let _ = tx.send((status, body.to_string()));
+            }
+        }
+    }
+}
+
+pub const BRIDGE_LABEL: &str = SC_BRIDGE_LABEL;
+
+#[cfg(feature = "shell-tauri")]
+fn open_sc_bridge(app: &AppHandle) -> Result<crate::host::WebviewWindow, String> {
+    let url: tauri::Url = SC_BRIDGE_URL.parse().map_err(|e| format!("bad url: {e}"))?;
+    WebviewWindowBuilder::new(app, SC_BRIDGE_LABEL, WebviewUrl::External(url))
+        .title("sc-bridge")
+        .inner_size(320.0, 240.0)
+        .visible(false)
+        .skip_taskbar(true)
+        .focused(false)
+        .user_agent(SC_USER_AGENT)
+        .on_page_load(|_w, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                on_bridge_page_loaded();
+            }
+        })
+        .on_document_title_changed(|_w, title| on_bridge_title(&title))
+        .build()
+        .map_err(|e| format!("bridge build: {e}"))
+}
+
+#[cfg(not(feature = "shell-tauri"))]
+fn open_sc_bridge(app: &AppHandle) -> Result<crate::host::WebviewWindow, String> {
+    crate::host::WebviewWindow::open(
+        app,
+        SC_BRIDGE_LABEL,
+        json!({
+            "url": SC_BRIDGE_URL,
+            "userAgent": SC_USER_AGENT,
+            "visible": false,
+            "title": "sc-bridge",
+            "width": 320,
+            "height": 240,
+        }),
+    )
 }
 
 async fn sc_bridge_fetch(

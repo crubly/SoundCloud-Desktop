@@ -88,10 +88,10 @@ use objc2_app_kit::{
         NSPoint, NSArray, NSData, NSMutableAttributedString, NSNumber, NSRange, NSRect, NSSet,
         NSSize, NSString,
     };
-    use tauri::{Emitter, Manager};
+    use crate::host::{Emitter, Manager};
 
     use crate::app::diagnostics::log_native;
-    use crate::rt::AppHandle;
+    use crate::host::AppHandle;
     use super::{TouchBarConfig, TouchBarElement, TouchBarMode};
 
     // Layout constants for the clustered main item: cover → info → lyrics.
@@ -1227,6 +1227,14 @@ use objc2_app_kit::{
 
     /// Resolve the main window's NSWindow from raw-window-handle (safe only on
     /// the main thread).
+    #[cfg(not(feature = "shell-tauri"))]
+    fn main_ns_window() -> Option<Retained<NSWindow>> {
+        let mtm = MainThreadMarker::new()?;
+        let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
+        app.mainWindow().or_else(|| app.keyWindow())
+    }
+
+    #[cfg(feature = "shell-tauri")]
     fn main_ns_window() -> Option<Retained<NSWindow>> {
         let handle = HANDLE.get()?;
         let win = handle.get_webview_window("main")?;
@@ -1340,7 +1348,7 @@ use objc2_app_kit::{
 
 #[cfg(not(target_os = "macos"))]
 mod detail {
-    use crate::rt::AppHandle;
+    use crate::host::AppHandle;
     use super::TouchBarConfig;
 
     pub fn start_touchbar(_app: &AppHandle) {}

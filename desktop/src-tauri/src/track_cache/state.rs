@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use futures_util::StreamExt;
 use wreq::Url;
 use wreq::Client;
-use tauri::Emitter;
+use crate::host::Emitter;
 use tokio::fs::File;
 use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio::sync::{Mutex, Notify, OwnedSemaphorePermit, Semaphore};
@@ -544,7 +544,7 @@ pub struct TrackCacheState {
     pub client: Client,
     pub storage_client: Client,
     pub direct_client: Client,
-    pub app_handle: Option<crate::rt::AppHandle>,
+    pub app_handle: Option<crate::host::AppHandle>,
     /// Managed ffmpeg binary, populated asynchronously at startup (system PATH
     /// or download). Shared so the background acquire is visible to all clones.
     /// `None` disables transcoding (cache then serves raw bytes from `incoming_dir`).
@@ -693,7 +693,7 @@ async fn write_response_to_cache(
     response: wreq::Response,
     quality: PlaybackQuality,
     source: DownloadSource,
-    app_handle: Option<&crate::rt::AppHandle>,
+    app_handle: Option<&crate::host::AppHandle>,
 ) -> Result<DownloadResult, DownloadError> {
     let final_path = target_dir.join(urn_to_filename(urn));
     let temp_path = temp_file_path(target_dir, urn);
@@ -903,7 +903,7 @@ async fn download_api(
     urn: &str,
     url: &str,
     session_id: Option<&str>,
-    app_handle: Option<&crate::rt::AppHandle>,
+    app_handle: Option<&crate::host::AppHandle>,
 ) -> Result<DownloadResult, DownloadError> {
     let (response, hop) = crate::network::audio_route::get(client, url, session_id)
         .await
@@ -949,7 +949,7 @@ impl TrackCacheState {
 
     /// Wire up the Tauri AppHandle so that anon/cache writes can persist
     /// diagnostics to `desktop.log`.
-    pub fn set_app_handle(&mut self, handle: crate::rt::AppHandle) {
+    pub fn set_app_handle(&mut self, handle: crate::host::AppHandle) {
         self.anon.set_app_handle(handle.clone());
         self.app_handle = Some(handle);
     }

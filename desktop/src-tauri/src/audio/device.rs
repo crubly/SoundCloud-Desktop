@@ -3,8 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rodio::stream::{DeviceSinkBuilder, MixerDeviceSink};
-use crate::rt::AppHandle;
-use tauri::{Emitter, Manager, State};
+use crate::host::AppHandle;
+use crate::host::{Emitter, Manager, State};
 
 use crate::app::diagnostics;
 use crate::audio::engine;

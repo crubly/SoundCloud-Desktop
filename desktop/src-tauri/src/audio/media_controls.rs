@@ -4,8 +4,8 @@ use souvlaki::{
     MediaControlEvent, MediaControls, MediaMetadata as SmtcMetadata, MediaPlayback, MediaPosition,
     PlatformConfig,
 };
-use crate::rt::AppHandle;
-use tauri::{Emitter, Manager};
+use crate::host::AppHandle;
+use crate::host::{Emitter, Manager};
 
 use crate::audio::state::AudioState;
 use crate::audio::types::MediaCmd;
@@ -20,10 +20,10 @@ pub fn start_media_controls(app: &AppHandle) {
     std::thread::Builder::new()
         .name("media-controls".into())
         .spawn(move || {
-            #[cfg(not(target_os = "windows"))]
+            #[cfg(not(all(target_os = "windows", feature = "shell-tauri")))]
             let hwnd = None;
 
-            #[cfg(target_os = "windows")]
+            #[cfg(all(target_os = "windows", feature = "shell-tauri"))]
             let hwnd = {
                 handle.get_webview_window("main").and_then(|window| {
                     use raw_window_handle::HasWindowHandle;

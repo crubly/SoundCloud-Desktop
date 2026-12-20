@@ -431,7 +431,7 @@ pub struct EdgeConfig {
     revalidate_ms: u64,
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn edge_config() -> EdgeConfig {
     let pool = relay_pool();
     let inner = match state().lock() {
@@ -452,7 +452,7 @@ pub fn edge_config() -> EdgeConfig {
     }
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
 pub fn edge_note(origin: String, tier: Tier, ok: bool) {
     note(&origin, tier, ok);
 }

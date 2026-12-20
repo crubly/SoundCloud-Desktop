@@ -1,4 +1,4 @@
-use tauri::{Emitter, State};
+use crate::host::{Emitter, State};
 
 use crate::audio::state::{AudioState, CommentsTimelineState, LyricsTimelineState};
 use crate::audio::types::{FloatingCommentEvent, LyricsTimingLine};
@@ -14,7 +14,7 @@ fn sync_clock() -> u64 {
         .unwrap_or(0)
 }
 
-fn log_sync(handle: &crate::rt::AppHandle, msg: String) {
+fn log_sync(handle: &crate::host::AppHandle, msg: String) {
     let now = sync_clock();
     let prev = SYNC_LOG_LAST.swap(now, Ordering::Relaxed);
     if now.wrapping_sub(prev) < 1000 {
@@ -24,7 +24,7 @@ fn log_sync(handle: &crate::rt::AppHandle, msg: String) {
 }
 
 pub fn audio_set_lyrics_timeline(
-    app: crate::rt::AppHandle,
+    app: crate::host::AppHandle,
     lines: Vec<LyricsTimingLine>,
     state: State<'_, AudioState>,
 ) {
@@ -38,7 +38,7 @@ pub fn audio_set_lyrics_timeline(
     log_sync(&app, format!("timeline set: {count} lines"));
 }
 
-pub fn audio_clear_lyrics_timeline(app: crate::rt::AppHandle, state: State<'_, AudioState>) {
+pub fn audio_clear_lyrics_timeline(app: crate::host::AppHandle, state: State<'_, AudioState>) {
     *state.lyrics_timeline.lock().unwrap() = None;
     log_sync(&app, "timeline cleared".into());
 }
@@ -59,7 +59,7 @@ pub fn audio_clear_comments_timeline(state: State<'_, AudioState>) {
     *state.comments_timeline.lock().unwrap() = None;
 }
 
-pub fn process_lyrics_timeline(handle: &crate::rt::AppHandle, state: &AudioState, pos_secs: f64) {
+pub fn process_lyrics_timeline(handle: &crate::host::AppHandle, state: &AudioState, pos_secs: f64) {
     let mut timeline = state.lyrics_timeline.lock().unwrap();
     let Some(timeline) = timeline.as_mut() else {
         crate::touchbar::update_lyrics(None, 0.0);
@@ -124,7 +124,7 @@ pub fn process_lyrics_timeline(handle: &crate::rt::AppHandle, state: &AudioState
     }
 }
 
-pub fn process_comments_timeline(handle: &crate::rt::AppHandle, state: &AudioState, pos_secs: f64) {
+pub fn process_comments_timeline(handle: &crate::host::AppHandle, state: &AudioState, pos_secs: f64) {
     let mut timeline = state.comments_timeline.lock().unwrap();
     let Some(timeline) = timeline.as_mut() else {
         return;
