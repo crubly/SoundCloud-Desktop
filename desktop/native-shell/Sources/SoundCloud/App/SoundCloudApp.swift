@@ -28,6 +28,12 @@ struct SoundCloudApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // Packaging smoke test (bundle.sh): resources must load from the .app.
+        if ProcessInfo.processInfo.environment["SC_SELFTEST"] != nil {
+            let ok = AppResources.packaged != nil && L("nav.home") != "nav.home"
+            print(ok ? "selftest ok" : "selftest FAILED: resource bundle not found in app")
+            exit(ok ? 0 : 2)
+        }
         NSApp.appearance = NSAppearance(named: .darkAqua)
         if AppBoot.headless {
             // Dev: core + debug RPC only (design reference), no window/dock/tray.
