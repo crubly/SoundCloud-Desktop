@@ -69,6 +69,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
+# Guard: the app must only link system libraries (a build-machine dylib path
+# here means users get "cannot be opened" at launch).
+FOREIGN="$(otool -L "$APP/Contents/MacOS/SoundCloud" | tail -n +2 | awk '{print $1}' | grep -vE '^(/System/|/usr/lib/)' || true)"
+if [[ -n "$FOREIGN" ]]; then
+  echo "✗ non-system dylib dependencies:" >&2
+  echo "$FOREIGN" >&2
+  exit 1
+fi
+
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
 echo "✓ $APP"
 
