@@ -48,6 +48,8 @@ pub struct StoredCookie {
 pub struct AuthState {
     pub token: Option<String>,
     #[serde(default)]
+    pub refresh_token: Option<String>,
+    #[serde(default)]
     pub cookie_header: Option<String>,
     #[serde(default)]
     pub cookies: Vec<StoredCookie>,
@@ -422,6 +424,7 @@ fn migrate_legacy(legacy: &Path, dest: &Path, key: &[u8; 32]) -> Option<AuthStat
     }
     let state = AuthState {
         token: Some(token),
+        refresh_token: None,
         cookie_header: None,
         cookies: Vec::new(),
         premium: false,
@@ -524,8 +527,13 @@ fn extract_cookies_from_webview(win: &crate::host::WebviewWindow) -> Option<Auth
         .map(|c| c.value.clone())?;
 
     let cookie_header = build_cookie_header(&collected);
+    let refresh_token = collected
+        .iter()
+        .find(|c| c.name == "refresh_token" && is_usable(&c.value))
+        .map(|c| c.value.clone());
     Some(AuthState {
         token: Some(oauth_token),
+        refresh_token,
         cookie_header,
         cookies: collected,
         premium: false,
@@ -550,8 +558,13 @@ fn parse_cookie_import(input: &str) -> Result<AuthState, String> {
         if token.is_none() && cookie_header.is_none() {
             return Err("No valid SoundCloud cookies found in JSON".into());
         }
+        let refresh_token = cookies
+            .iter()
+            .find(|c| c.name == "refresh_token" && is_usable(&c.value))
+            .map(|c| c.value.clone());
         return Ok(AuthState {
             token,
+            refresh_token,
             cookie_header,
             cookies,
             premium: false,
@@ -585,8 +598,13 @@ fn parse_cookie_import(input: &str) -> Result<AuthState, String> {
                 .find(|c| c.name == "oauth_token" && is_usable(&c.value))
                 .map(|c| c.value.clone());
             let cookie_header = build_cookie_header(&cookies);
+            let refresh_token = cookies
+                .iter()
+                .find(|c| c.name == "refresh_token" && is_usable(&c.value))
+                .map(|c| c.value.clone());
             return Ok(AuthState {
                 token,
+                refresh_token,
                 cookie_header,
                 cookies,
                 premium: false,
@@ -628,8 +646,13 @@ fn parse_cookie_import(input: &str) -> Result<AuthState, String> {
         if token.is_none() && cookie_header.is_none() {
             return Err("No valid cookies parsed".into());
         }
+        let refresh_token = cookies
+            .iter()
+            .find(|c| c.name == "refresh_token" && is_usable(&c.value))
+            .map(|c| c.value.clone());
         return Ok(AuthState {
             token,
+            refresh_token,
             cookie_header,
             cookies,
             premium: false,
@@ -651,6 +674,7 @@ fn parse_cookie_import(input: &str) -> Result<AuthState, String> {
     };
     Ok(AuthState {
         token: Some(trimmed.to_string()),
+        refresh_token: None,
         cookie_header: Some(format!("oauth_token={trimmed}")),
         cookies: vec![cookie],
         premium: false,
