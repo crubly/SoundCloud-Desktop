@@ -96,7 +96,7 @@ export function SessionRecoveryModal() {
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
               rows={2}
-              placeholder="Вставьте oauth_token, Cookie header или cookies.txt"
+              placeholder="Вставьте oauth_token, refresh_token, Cookie header или cookies.txt"
               className="w-full rounded-xl border border-white/[0.08] bg-black/30 px-3 py-2 text-[12px] text-white/85 placeholder:text-white/30 focus:outline-none focus:border-white/20 resize-none font-mono"
             />
 

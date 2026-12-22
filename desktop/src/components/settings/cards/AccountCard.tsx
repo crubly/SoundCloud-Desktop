@@ -58,7 +58,7 @@ export function AccountCard() {
   const handleCopyBookmarklet = async () => {
     if (!browserNonce) return;
     const base = preferredControlBase();
-    const snippet = `javascript:location.href='${base}/auth/browser-token?nonce=${browserNonce}&t='+encodeURIComponent((document.cookie.match(/oauth_token=([^;]+)/)||[])[1]||'')`;
+    const snippet = `javascript:location.href='${base}/auth/browser-token?nonce=${browserNonce}&t='+encodeURIComponent(document.cookie||'')`;
     await navigator.clipboard.writeText(snippet);
     toast.success(
       t(
@@ -237,7 +237,7 @@ export function AccountCard() {
               rows={3}
               placeholder={t(
                 'auth.importCookiesPlaceholder',
-                'Paste Cookie header (oauth_token=...), cookies.txt, JSON array, or oauth_token',
+                'Paste Cookie header (oauth_token=..., refresh_token=...), cookies.txt, JSON array, or oauth_token',
               )}
               className="w-full rounded-lg border border-white/[0.08] bg-black/30 px-3 py-2 text-[12px] text-white/85 placeholder:text-white/30 focus:outline-none focus:border-white/20 resize-none font-mono"
             />
