@@ -12,6 +12,7 @@ struct SettingsAccountCard: View {
     @State private var browserNonce: String?
     @State private var importOpen = false
     @State private var cookieInput = ""
+    @State private var refreshTokenInput = ""
     @State private var importing = false
     @State private var exportFormat = "netscape"
     @Environment(\.accent) private var accent
@@ -166,6 +167,11 @@ struct SettingsAccountCard: View {
                                fallback: "Paste Cookie header (oauth_token=...), cookies.txt, JSON array, or oauth_token")
             )
 
+            SettingsTextArea(
+                text: $refreshTokenInput,
+                placeholder: "refresh_token (optional)"
+            )
+
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 SettingsButton(label: L("common.cancel", fallback: "Cancel"), spec: .init(
@@ -179,7 +185,7 @@ struct SettingsAccountCard: View {
                     label: importing ? L("common.loading", fallback: "Loading...") : L("auth.applyCookies", fallback: "Apply"),
                     spec: .init(font: 12, padH: 14, padV: 6, radius: 14,
                                 bg: Theme.white(0.12), bgHover: Theme.white(0.18), fg: .white),
-                    disabled: importing || cookieInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    disabled: importing || (cookieInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && refreshTokenInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 ) {
                     Task { await importCookies() }
                 }
@@ -243,12 +249,25 @@ struct SettingsAccountCard: View {
     }
 
     private func importCookies() async {
-        guard !cookieInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let main = cookieInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rt = refreshTokenInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !main.isEmpty || !rt.isEmpty else { return }
+        let combined: String
+        if rt.isEmpty {
+            combined = main
+        } else if main.isEmpty {
+            combined = "refresh_token=\(rt)"
+        } else if main.contains("=") {
+            combined = "\(main); refresh_token=\(rt)"
+        } else {
+            combined = "oauth_token=\(main); refresh_token=\(rt)"
+        }
         importing = true
         defer { importing = false }
         do {
-            try await auth.importCookies(cookieInput)
+            try await auth.importCookies(combined)
             cookieInput = ""
+            refreshTokenInput = ""
             importOpen = false
             Toasts.shared.show(L("auth.cookiesImported", fallback: "SoundCloud cookies imported"))
         } catch {

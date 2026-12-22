@@ -620,7 +620,7 @@ fn parse_cookie_import(input: &str) -> Result<AuthState, String> {
             .unwrap_or(trimmed)
             .trim();
         let mut cookies = Vec::new();
-        for part in header_body.split(';') {
+        for part in header_body.split([';', ',', '\n']) {
             let part = part.trim();
             if let Some((name, value)) = part.split_once('=') {
                 let name = name.trim();
