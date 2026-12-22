@@ -125,7 +125,7 @@
     "cookiesCopied": "SoundCloud cookies copied",
     "cookiesSaved": "SoundCloud cookies saved",
     "importCookiesBtn": "Import Cookies",
-    "importCookiesPlaceholder": "Paste Cookie header (oauth_token=...), cookies.txt, JSON array, or oauth_token",
+    "importCookiesPlaceholder": "Paste Cookie header (oauth_token=..., refresh_token=...), cookies.txt, JSON array, or oauth_token",
     "cookiesImported": "SoundCloud cookies imported",
     "applyCookies": "Apply"
   },

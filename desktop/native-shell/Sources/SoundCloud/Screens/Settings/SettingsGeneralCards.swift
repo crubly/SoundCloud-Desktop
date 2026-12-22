@@ -209,7 +209,7 @@ struct SettingsAccountCard: View {
     private func copyBookmarklet() {
         guard let nonce = browserNonce else { return }
         let base = API.shared.base
-        let snippet = "javascript:location.href='\(base)/auth/browser-token?nonce=\(nonce)&t='+encodeURIComponent((document.cookie.match(/oauth_token=([^;]+)/)||[])[1]||'')"
+        let snippet = "javascript:location.href='\(base)/auth/browser-token?nonce=\(nonce)&t='+encodeURIComponent(document.cookie||'')"
         settingsCopy(snippet)
         Toasts.shared.show(L("auth.bookmarkletCopied",
                              fallback: "Link copied! Paste it into the SoundCloud browser address bar (or bookmark) and press Enter."))

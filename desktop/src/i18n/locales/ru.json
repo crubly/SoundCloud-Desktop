@@ -125,7 +125,7 @@
     "cookiesCopied": "Cookie SoundCloud скопированы",
     "cookiesSaved": "Cookie SoundCloud сохранены",
     "importCookiesBtn": "Импорт cookie",
-    "importCookiesPlaceholder": "Вставьте заголовок Cookie (oauth_token=...), cookies.txt, JSON или oauth_token",
+    "importCookiesPlaceholder": "Вставьте заголовок Cookie (oauth_token=..., refresh_token=...), cookies.txt, JSON или oauth_token",
     "cookiesImported": "Cookie SoundCloud импортированы",
     "applyCookies": "Применить"
   },
