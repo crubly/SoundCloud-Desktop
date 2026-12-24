@@ -466,10 +466,17 @@ use objc2_app_kit::{
         }
     }
 
-    /// The `img/` payload (URL-encoded base64) behind a `scproxy://` cover URL.
+    /// The `img/` payload (URL-encoded base64) behind a `scproxy://` cover URL,
+    /// or a direct `http(s)://` URL encoded on the fly for `image_cache::handle`.
     fn extract_cover_payload(url: &str) -> Option<String> {
-        url.strip_prefix("scproxy://localhost/img/")
-            .map(|s| s.to_string())
+        if let Some(rest) = url.strip_prefix("scproxy://localhost/img/") {
+            return Some(rest.to_string());
+        }
+        if url.starts_with("https://") || url.starts_with("http://") {
+            use base64::Engine as _;
+            return Some(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(url.as_bytes()));
+        }
+        None
     }
 
     /// Fetch the cover through the app's own image cache (disk-cached, so the
