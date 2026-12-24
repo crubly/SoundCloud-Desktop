@@ -285,11 +285,8 @@ final class LyricsKaraokeState {
     func drive(_ line: LyricLine, next: LyricLine?, time: Double) -> Double {
         let dur = max(0.4, (line.end ?? next?.time ?? line.time + 2.6) - line.time)
         let target = min(1, max(0, (time - line.time) / dur))
-        let prev = progress[line.id] ?? 0
-        let diff = target - prev
-        let v = diff < 0 ? target : prev + diff * (diff > 0.18 || target > 0.92 ? 0.7 : 0.32)
-        progress[line.id] = v
-        return v
+        progress[line.id] = target
+        return target
     }
 }
 
