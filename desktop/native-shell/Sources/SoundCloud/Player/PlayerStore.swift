@@ -277,7 +277,12 @@ final class PlayerStore {
         let changed = currentTrack?.urn != track.urn || loadedUrn != track.urn
         currentTrack = track
         persist()
-        if changed { load(track) } else { syncPlayState() }
+        if changed {
+            core.send("touchbar_reset_lyrics")
+            load(track)
+        } else {
+            syncPlayState()
+        }
     }
 
     private func volumeChanged() {

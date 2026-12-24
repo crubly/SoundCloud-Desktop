@@ -8,6 +8,7 @@ final class DiscordPresence {
     static let shared = DiscordPresence()
     private var connected = false
     private var lastKey = ""
+    private var pushTask: Task<Void, Never>?
 
     func start() {
         observe()
@@ -50,11 +51,13 @@ final class DiscordPresence {
         let key = "\(t.urn)|\(player.isPlaying)"
         guard force || key != lastKey else { return }
         lastKey = key
-        Task {
+        pushTask?.cancel()
+        pushTask = Task {
             if !connected {
                 connected = (try? await CoreBridge.shared.invoke("discord_connect", as: Bool.self)) ?? false
                 guard connected else { return }
             }
+            guard !Task.isCancelled else { return }
             let file = PersistFile("sc-settings.json")
             _ = try? await CoreBridge.shared.invokeRaw("discord_set_activity", ["track": [
                 "title": t.title,
