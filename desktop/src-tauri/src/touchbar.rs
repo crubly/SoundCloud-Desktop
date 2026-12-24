@@ -467,25 +467,47 @@ use objc2_app_kit::{
     }
 
     /// The `img/` payload (URL-encoded base64) behind a `scproxy://` cover URL,
-    /// or a direct `http(s)://` URL encoded on the fly for `image_cache::handle`.
+    /// or a direct `http(s)://` URL.
     fn extract_cover_payload(url: &str) -> Option<String> {
         if let Some(rest) = url.strip_prefix("scproxy://localhost/img/") {
             return Some(rest.to_string());
         }
         if url.starts_with("https://") || url.starts_with("http://") {
-            use base64::Engine as _;
-            return Some(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(url.as_bytes()));
+            return Some(url.to_string());
         }
         None
     }
 
-    /// Fetch the cover through the app's own image cache (disk-cached, so the
-    /// native network hops are rare), deliver bytes back on the main thread.
+    /// Fetch the cover through the app's own image cache (or directly for
+    /// `http(s)://` URLs from native-shell), deliver bytes back on the main thread.
     fn start_cover_fetch(encoded: String) {
         let generation = STATE.lock().unwrap().cover_gen;
         crate::host::spawn(async move {
-            let result = crate::network::image_cache::handle(&encoded).await;
-            if result.status != 200 || result.data.is_empty() {
+            let bytes = if encoded.starts_with("https://") || encoded.starts_with("http://") {
+                let Ok(client) = wreq::Client::builder()
+                    .timeout(std::time::Duration::from_secs(10))
+                    .build()
+                else {
+                    return;
+                };
+                let Ok(resp) = client.get(&encoded).send().await else {
+                    return;
+                };
+                if !resp.status().is_success() {
+                    return;
+                }
+                let Ok(b) = resp.bytes().await else {
+                    return;
+                };
+                b.to_vec()
+            } else {
+                let result = crate::network::image_cache::handle(&encoded).await;
+                if result.status != 200 || result.data.is_empty() {
+                    return;
+                }
+                result.data
+            };
+            if bytes.is_empty() {
                 return;
             }
             // Only the newest generation may land — older fetches are stale.
@@ -497,7 +519,6 @@ use objc2_app_kit::{
             };
             let h = handle.clone();
             let h2 = h.clone();
-            let bytes = result.data;
             let _ = h.run_on_main_thread(move || {
                 PENDING_IMAGES.lock().unwrap().push((generation, bytes));
                 refresh_touchbar(&h2);
