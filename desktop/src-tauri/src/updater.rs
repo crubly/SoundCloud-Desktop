@@ -266,8 +266,22 @@ pub async fn install_app_update(
         emit_progress(&app, "relaunching", 100);
         tokio::time::sleep(std::time::Duration::from_millis(350)).await;
 
-        std::process::Command::new(&dest_path)
-            .arg("/S")
+        let exe_path = std::env::current_exe()
+            .ok()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let installer = dest_path.to_string_lossy().to_string();
+        let script = if exe_path.is_empty() {
+            format!("Start-Process -FilePath '{}' -ArgumentList '/S' -Wait", installer.replace('\'', "''"))
+        } else {
+            format!(
+                "Start-Process -FilePath '{}' -ArgumentList '/S' -Wait; Start-Process -FilePath '{}'",
+                installer.replace('\'', "''"),
+                exe_path.replace('\'', "''")
+            )
+        };
+        std::process::Command::new("powershell")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
             .spawn()
             .map_err(|e| format!("installer launch failed: {e}"))?;
         app.exit(0);

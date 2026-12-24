@@ -483,10 +483,7 @@ use objc2_app_kit::{
     /// native network hops are rare), deliver bytes back on the main thread.
     fn start_cover_fetch(encoded: String) {
         let generation = STATE.lock().unwrap().cover_gen;
-        let Some(proxy) = crate::network::proxy::STATE.get() else {
-            return;
-        };
-        proxy.rt_handle.spawn(async move {
+        crate::host::spawn(async move {
             let result = crate::network::image_cache::handle(&encoded).await;
             if result.status != 200 || result.data.is_empty() {
                 return;
