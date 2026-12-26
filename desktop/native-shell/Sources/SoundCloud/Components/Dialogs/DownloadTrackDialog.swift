@@ -187,7 +187,7 @@ private struct DownloadTrackBody: View {
             ])
             Toasts.shared.success(L("track.downloaded"))
             state.exporting = false
-            dismiss()
+            ModalCenter.shared.dismiss(DownloadTrackDialog.id, force: true)
         } catch {
             Toasts.shared.error(String(describing: error))
         }

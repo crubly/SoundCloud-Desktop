@@ -55,34 +55,35 @@ final class LikesStore {
         }
     }
 
-    /// Pull remote likes (up to 20 pages) and adopt SoundCloud's order.
+    /// Pull remote likes (up to 30 pages) and make SoundCloud the source of truth
+    /// so deleted tracks don't resurrect and local PC tracks aren't prepended to the top.
     func sync() {
         guard !syncing else { return }
         syncing = true
         Task {
             defer { syncing = false }
-            var remote: [Any] = []
+            var remote: [(String, Any)] = []
             var seen = Set<String>()
-            for page in 1...20 {
+            var fetchedAnyPage = false
+            for page in 1...30 {
                 guard let data = try? await API.shared.data("GET", "/me/likes/tracks?page=\(page)&page_size=100"),
-                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { break }
+                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    // Abort on network/auth failure so we never wipe local likes on transient errors.
+                    return
+                }
+                fetchedAnyPage = true
                 let coll = obj["collection"] as? [[String: Any]] ?? []
                 var added = 0
                 for t in coll {
                     guard let urn = t["urn"] as? String, seen.insert(urn).inserted else { continue }
-                    remote.append(t)
+                    remote.append((urn, t))
                     added += 1
                 }
                 if added == 0 || (obj["has_more"] as? Bool) != true { break }
             }
-            guard !remote.isEmpty else { return }
-            let remoteUrns = Set(remote.compactMap { ($0 as? [String: Any])?["urn"] as? String })
-            var ordered = raw.filter { !remoteUrns.contains($0.0) }
-            for t in remote {
-                if let d = t as? [String: Any], let urn = d["urn"] as? String { ordered.append((urn, d)) }
-            }
-            raw = ordered
-            likedUrns = Set(raw.map(\.0))
+            guard fetchedAnyPage else { return }
+            raw = remote
+            likedUrns = Set(remote.map(\.0))
             version += 1
             save()
         }

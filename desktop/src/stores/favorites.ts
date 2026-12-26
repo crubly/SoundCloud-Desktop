@@ -44,17 +44,8 @@ export const useFavoritesStore = create<FavoritesState>()(
           return s;
         }),
       syncOrder: (remoteTracks) =>
-        set((s) => {
-          const remoteUrns = new Set<string>();
-          for (const tr of remoteTracks) {
-            if (tr?.urn) remoteUrns.add(tr.urn);
-          }
+        set(() => {
           const ordered: Record<string, Track | null> = {};
-          for (const [urn, tr] of Object.entries(s.tracks)) {
-            if (!remoteUrns.has(urn)) {
-              ordered[urn] = tr;
-            }
-          }
           for (const tr of remoteTracks) {
             if (tr?.urn) {
               ordered[tr.urn] = tr;

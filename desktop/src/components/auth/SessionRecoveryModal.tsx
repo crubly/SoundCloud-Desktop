@@ -16,17 +16,30 @@ export function SessionRecoveryModal() {
   const openBrowserLogin = useAuthStore((s) => s.openBrowserLogin);
 
   const [tokenInput, setTokenInput] = useState('');
+  const [refreshTokenInput, setRefreshTokenInput] = useState('');
   const [busy, setBusy] = useState(false);
 
   const open = phase === 'modal';
 
   const handleApplyToken = async () => {
-    const trimmed = tokenInput.trim();
-    if (!trimmed) return;
+    const main = tokenInput.trim();
+    const rt = refreshTokenInput.trim();
+    if (!main && !rt) return;
+    let combined: string;
+    if (!rt) {
+      combined = main;
+    } else if (!main) {
+      combined = `refresh_token=${rt}`;
+    } else if (main.includes('=')) {
+      combined = `${main}; refresh_token=${rt}`;
+    } else {
+      combined = `oauth_token=${main}; refresh_token=${rt}`;
+    }
     setBusy(true);
     try {
-      await importCookies(trimmed);
+      await importCookies(combined);
       setTokenInput('');
+      setRefreshTokenInput('');
       markRecovered();
       toast.success('Токен обновлён');
     } catch (e) {
@@ -96,13 +109,20 @@ export function SessionRecoveryModal() {
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
               rows={2}
-              placeholder="Вставьте oauth_token, refresh_token, Cookie header или cookies.txt"
+              placeholder="Вставьте oauth_token, Cookie header или cookies.txt"
               className="w-full rounded-xl border border-white/[0.08] bg-black/30 px-3 py-2 text-[12px] text-white/85 placeholder:text-white/30 focus:outline-none focus:border-white/20 resize-none font-mono"
+            />
+            <input
+              type="text"
+              value={refreshTokenInput}
+              onChange={(e) => setRefreshTokenInput(e.target.value)}
+              placeholder="refresh_token (опционально)"
+              className="w-full rounded-xl border border-white/[0.08] bg-black/30 px-3 py-2 text-[12px] text-white/85 placeholder:text-white/30 focus:outline-none focus:border-white/20 font-mono"
             />
 
             <button
               type="button"
-              disabled={busy || !tokenInput.trim()}
+              disabled={busy || (!tokenInput.trim() && !refreshTokenInput.trim())}
               onClick={() => void handleApplyToken()}
               className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-accent text-black font-semibold text-[13px] hover:opacity-90 disabled:opacity-45 transition-all cursor-pointer"
             >

@@ -74,6 +74,9 @@ final class AuthStore {
     func importCookies(_ input: String) async throws {
         let s: AuthPublicState = try await CoreBridge.shared.invoke("sc_auth_import_cookies", ["input": input])
         apply(s.authenticated, premium: s.premium)
+        if s.authenticated {
+            await fetchUser()
+        }
     }
 
     func logout() async {

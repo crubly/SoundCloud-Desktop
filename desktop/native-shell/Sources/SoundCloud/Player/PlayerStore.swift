@@ -278,6 +278,7 @@ final class PlayerStore {
         currentTrack = track
         persist()
         if changed {
+            core.send("audio_clear_lyrics_timeline")
             core.send("touchbar_reset_lyrics")
             load(track)
         } else {

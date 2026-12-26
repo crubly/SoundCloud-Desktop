@@ -56,29 +56,36 @@ final class WebviewHost: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     private func open(label: String, opts: [String: Any]) {
         if entries[label] != nil { return }
-        let width = opts["width"] as? Double ?? 320
-        let height = opts["height"] as? Double ?? 240
+        let width = (opts["width"] as? NSNumber)?.doubleValue ?? 320
+        let height = (opts["height"] as? NSNumber)?.doubleValue ?? 240
         let visible = opts["visible"] as? Bool ?? false
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: height), configuration: config)
+        web.autoresizingMask = [.width, .height]
         web.customUserAgent = opts["userAgent"] as? String
         web.navigationDelegate = self
         web.uiDelegate = self
 
         let window = NSWindow(
             contentRect: NSRect(x: -10_000, y: -10_000, width: width, height: height),
-            styleMask: visible ? [.titled, .closable, .resizable] : [.borderless],
+            styleMask: visible ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless],
             backing: .buffered,
             defer: false
         )
         window.isReleasedWhenClosed = false
         window.title = opts["title"] as? String ?? label
+        if visible {
+            window.minSize = NSSize(width: 640, height: 520)
+            window.setContentSize(NSSize(width: width, height: height))
+        }
         window.contentView = web
         if visible {
             window.center()
             window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeFirstResponder(web)
         } else {
             // Off-screen but "on screen" so WebKit doesn't throttle its JS.
             window.orderBack(nil)
@@ -158,8 +165,8 @@ final class WebviewHost: NSObject, WKNavigationDelegate, WKUIDelegate {
             "userAgent": Self.loginUA,
             "visible": true,
             "title": L("auth.signInSoundCloud"),
-            "width": 960,
-            "height": 740,
+            "width": 960.0,
+            "height": 740.0,
         ])
         loginPoll?.invalidate()
         loginPoll = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { _ in

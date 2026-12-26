@@ -99,11 +99,13 @@ pub struct SessionStore {
     path: PathBuf,
     key: [u8; 32],
     state: RwLock<AuthState>,
-    #[allow(dead_code)]
     http: wreq::Client,
     #[allow(dead_code)]
     rt: tokio::runtime::Handle,
 }
+
+static SESSION_STORE: std::sync::OnceLock<Arc<SessionStore>> = std::sync::OnceLock::new();
+static REFRESH_LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
 
 impl SessionStore {
     pub fn init(
@@ -117,14 +119,160 @@ impl SessionStore {
             .or_else(|| migrate_legacy(&app_data_dir.join(LEGACY_FILE), &path, &key))
             .unwrap_or_default();
         sync_runtime_auth(state.to_sc_auth());
-        Arc::new(Self {
+        let arc = Arc::new(Self {
             path,
             key,
             state: RwLock::new(state),
             http,
             rt,
-        })
+        });
+        let _ = SESSION_STORE.set(Arc::clone(&arc));
+        arc
     }
+}
+
+fn decode_jwt_client_id(jwt: &str) -> Option<String> {
+    use base64::Engine as _;
+    let payload_b64 = jwt.split('.').nth(1)?;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(payload_b64)
+        .ok()?;
+    let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    v.get("client_id")
+        .and_then(|s| s.as_str())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+}
+
+/// Refreshes the SoundCloud `oauth_token` using the stored `refresh_token`.
+/// Returns `Ok(true)` if a new token was obtained and persisted, `Ok(false)` if
+/// no refresh_token is available or refresh failed.
+pub async fn try_refresh_oauth(fallback_client_id: Option<&str>) -> bool {
+    let Some(store) = SESSION_STORE.get() else {
+        return false;
+    };
+    let lock = REFRESH_LOCK.get_or_init(|| tokio::sync::Mutex::new(()));
+    let _guard = lock.lock().await;
+
+    let (current_token, refresh_token) = {
+        let st = store.state.read().await;
+        (st.token.clone(), st.refresh_token.clone())
+    };
+    let Some(rt) = refresh_token.filter(|s| is_usable(s)) else {
+        return false;
+    };
+
+    let client_id = current_token
+        .as_deref()
+        .and_then(decode_jwt_client_id)
+        .or_else(|| fallback_client_id.map(|s| s.to_string()));
+    let Some(client_id) = client_id else {
+        return false;
+    };
+
+    let form = [
+        ("grant_type", "refresh_token"),
+        ("refresh_token", rt.as_str()),
+        ("client_id", client_id.as_str()),
+    ];
+
+    let endpoints = [
+        "https://secure.soundcloud.com/oauth/token",
+        "https://api-auth.soundcloud.com/oauth/token",
+    ];
+
+    let mut new_access: Option<String> = None;
+    let mut new_refresh: Option<String> = None;
+
+    for url in endpoints {
+        let resp = store
+            .http
+            .post(url)
+            .header("Accept", "application/json; charset=utf-8")
+            .header("Origin", SC_WEB_URL)
+            .header("Referer", "https://soundcloud.com/")
+            .form(&form)
+            .timeout(Duration::from_secs(15))
+            .send()
+            .await;
+
+        let Ok(resp) = resp else { continue };
+        if !resp.status().is_success() {
+            continue;
+        }
+        let Ok(v) = resp.json::<serde_json::Value>().await else {
+            continue;
+        };
+        if let Some(at) = v
+            .get("access_token")
+            .and_then(|x| x.as_str())
+            .filter(|s| is_usable(s))
+        {
+            new_access = Some(at.to_string());
+            new_refresh = v
+                .get("refresh_token")
+                .and_then(|x| x.as_str())
+                .filter(|s| is_usable(s))
+                .map(|s| s.to_string());
+            break;
+        }
+    }
+
+    let Some(access_token) = new_access else {
+        return false;
+    };
+
+    let updated = {
+        let mut st = store.state.write().await;
+        st.token = Some(access_token.clone());
+        if let Some(nr) = new_refresh.clone() {
+            st.refresh_token = Some(nr);
+        }
+        // Update stored cookies & cookie_header so both OAuth header and Cookie stay fresh.
+        let mut replaced_oauth = false;
+        let mut replaced_rt = false;
+        for c in &mut st.cookies {
+            if c.name == "oauth_token" {
+                c.value = access_token.clone();
+                replaced_oauth = true;
+            } else if c.name == "refresh_token"
+                && let Some(ref nr) = new_refresh
+            {
+                c.value = nr.clone();
+                replaced_rt = true;
+            }
+        }
+        if !replaced_oauth {
+            st.cookies.push(StoredCookie {
+                name: "oauth_token".into(),
+                value: access_token.clone(),
+                domain: ".soundcloud.com".into(),
+                path: "/".into(),
+                expires: None,
+                http_only: false,
+                secure: true,
+            });
+        }
+        if let Some(nr) = new_refresh
+            && !replaced_rt
+        {
+            st.cookies.push(StoredCookie {
+                name: "refresh_token".into(),
+                value: nr,
+                domain: ".soundcloud.com".into(),
+                path: "/".into(),
+                expires: None,
+                http_only: false,
+                secure: true,
+            });
+        }
+        st.cookie_header = build_cookie_header(&st.cookies);
+        st.clone()
+    };
+
+    let _ = write_state(&store.path, &store.key, &updated);
+    sync_runtime_auth(updated.to_sc_auth());
+    true
 }
 
 fn sync_runtime_auth(auth: Option<ScAuth>) {

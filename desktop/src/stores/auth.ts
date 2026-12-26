@@ -1,10 +1,8 @@
 import { create } from 'zustand';
 import { api, fetchWithAuthFallback, getSessionId } from '../lib/api';
-import { ApiError } from '../lib/api-client';
 import { applyAuthFromServer } from '../lib/auth-session';
 import { trackedInvoke as invoke } from '../lib/diagnostics';
 import { preferredControlBase } from '../lib/host-status';
-import { initLikedUrns } from '../lib/likes';
 import { queryClient } from '../lib/query-client';
 import { useFavoritesStore } from './favorites';
 import type { Track } from './player';
@@ -50,10 +48,12 @@ async function syncLikesWithSoundCloud(): Promise<void> {
   try {
     const remote: Track[] = [];
     const remoteUrns = new Set<string>();
-    for (let page = 1; page <= 20; page++) {
+    let fetchedAnyPage = false;
+    for (let page = 1; page <= 30; page++) {
       const res = await api<{ collection?: Track[]; has_more?: boolean }>(
         `/me/likes/tracks?page=${page}&page_size=100`,
       );
+      fetchedAnyPage = true;
       const batch = res?.collection ?? [];
       let added = 0;
       for (const t of batch) {
@@ -64,29 +64,8 @@ async function syncLikesWithSoundCloud(): Promise<void> {
       }
       if (!res?.has_more || added === 0) break;
     }
-    if (remote.length > 0) {
-      initLikedUrns(remote);
-    }
-    const localTracks = Object.values(useFavoritesStore.getState().tracks).filter(
-      (t): t is Track => Boolean(t?.urn),
-    );
-    const toPush = localTracks.filter((t) => !remoteUrns.has(t.urn)).slice(0, 10);
-    let pushed = 0;
-    for (const t of toPush) {
-      try {
-        await api(`/likes/tracks/${encodeURIComponent(t.urn)}`, {
-          method: 'PUT',
-          silentStatuses: [403, 404],
-        });
-        pushed++;
-        await new Promise((r) => setTimeout(r, 1500));
-      } catch (err) {
-        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-          break;
-        }
-      }
-    }
-    if (pushed > 0 || remote.length > 0) {
+    if (fetchedAnyPage) {
+      useFavoritesStore.getState().syncOrder(remote);
       void queryClient.invalidateQueries({ queryKey: ['me', 'likes'] });
     }
   } catch {

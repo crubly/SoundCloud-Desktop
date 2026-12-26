@@ -76,8 +76,11 @@ struct LyricsPane: View {
             .frame(width: g.size.width, height: g.size.height)
         }
         .task(id: track.urn) {
+            result = nil
+            loading = true
             manual = nil
             editing = false
+            CoreBridge.shared.send("audio_clear_lyrics_timeline")
             await run()
         }
     }
@@ -91,7 +94,7 @@ struct LyricsPane: View {
         } else {
             r = await LyricsAPI.forTrack(track)
         }
-        guard urn == track.urn else { return }
+        guard !Task.isCancelled, urn == track.urn else { return }
         result = r
         loading = false
     }

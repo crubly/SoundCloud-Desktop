@@ -22,6 +22,7 @@ export function AccountCard() {
   const [browserNonce, setBrowserNonce] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [cookieInput, setCookieInput] = useState('');
+  const [refreshTokenInput, setRefreshTokenInput] = useState('');
   const [importing, setImporting] = useState(false);
   const [exportFormat, setExportFormat] = useState<CookieExportFormat>('netscape');
 
@@ -96,11 +97,24 @@ export function AccountCard() {
   };
 
   const handleImport = async () => {
-    if (!cookieInput.trim()) return;
+    const main = cookieInput.trim();
+    const rt = refreshTokenInput.trim();
+    if (!main && !rt) return;
+    let combined: string;
+    if (!rt) {
+      combined = main;
+    } else if (!main) {
+      combined = `refresh_token=${rt}`;
+    } else if (main.includes('=')) {
+      combined = `${main}; refresh_token=${rt}`;
+    } else {
+      combined = `oauth_token=${main}; refresh_token=${rt}`;
+    }
     setImporting(true);
     try {
-      await importCookies(cookieInput);
+      await importCookies(combined);
       setCookieInput('');
+      setRefreshTokenInput('');
       setImportOpen(false);
       toast.success(t('auth.cookiesImported', 'SoundCloud cookies imported'));
     } catch (e) {
@@ -237,9 +251,16 @@ export function AccountCard() {
               rows={3}
               placeholder={t(
                 'auth.importCookiesPlaceholder',
-                'Paste Cookie header (oauth_token=..., refresh_token=...), cookies.txt, JSON array, or oauth_token',
+                'Paste Cookie header (oauth_token=...), cookies.txt, JSON array, or oauth_token',
               )}
               className="w-full rounded-lg border border-white/[0.08] bg-black/30 px-3 py-2 text-[12px] text-white/85 placeholder:text-white/30 focus:outline-none focus:border-white/20 resize-none font-mono"
+            />
+            <input
+              type="text"
+              value={refreshTokenInput}
+              onChange={(e) => setRefreshTokenInput(e.target.value)}
+              placeholder="refresh_token (optional)"
+              className="w-full rounded-lg border border-white/[0.08] bg-black/30 px-3 py-2 text-[12px] text-white/85 placeholder:text-white/30 focus:outline-none focus:border-white/20 font-mono"
             />
             <div className="flex justify-end gap-2">
               <button
@@ -251,7 +272,7 @@ export function AccountCard() {
               </button>
               <button
                 type="button"
-                disabled={importing || !cookieInput.trim()}
+                disabled={importing || (!cookieInput.trim() && !refreshTokenInput.trim())}
                 onClick={() => void handleImport()}
                 className="px-3.5 py-1.5 rounded-lg text-[12px] font-semibold bg-white/[0.12] text-white hover:bg-white/[0.18] disabled:opacity-50 cursor-pointer"
               >

@@ -63,7 +63,7 @@ final class ModalCenter {
     func dismiss(_ id: String, force: Bool = false) {
         guard let e = stack.first(where: { $0.id == id }) else { return }
         if !force, !e.canClose() { return }
-        withAnimation(Theme.ease(0.2)) { stack.removeAll { $0.id == id } }
+        stack.removeAll { $0.id == id }
         e.onClose?()
     }
 
@@ -104,13 +104,8 @@ struct ModalHost: View {
                         Color.black.opacity(0.6)
                             .contentShape(Rectangle())
                             .onTapGesture { center.dismiss(entry.id) }
-                            .transition(.opacity.animation(Theme.ease(0.32)))
                         card(entry, maxWidth: geo.size.width * 0.95)
                             .environment(\.modalDismiss) { center.dismiss(entry.id) }
-                            .transition(.modifier(
-                                active: ModalEnter(active: true),
-                                identity: ModalEnter(active: false)
-                            ))
                     }
                     .zIndex(Double(center.stack.firstIndex { $0.id == entry.id } ?? 0))
                 }

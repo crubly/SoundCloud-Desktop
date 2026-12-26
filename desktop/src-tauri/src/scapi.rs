@@ -503,10 +503,17 @@ impl ScCatalog {
                 // just nothing here. Don't burn a client_id refresh and DON'T trip
                 // the circuit breaker on it (that was opening the breaker over
                 // "no comments"/"no favoriters" and 502-ing the whole app).
-                if let Some(status) = http_status_of(&first)
-                    && (400..=500).contains(&status)
-                {
-                    return Err(first);
+                if let Some(status) = http_status_of(&first) {
+                    if status == 401
+                        && crate::auth::try_refresh_oauth(Some(&cid)).await
+                        && let Ok(v) = self.get_json(&url).await
+                    {
+                        self.note_success();
+                        return Ok(v);
+                    }
+                    if (400..=500).contains(&status) {
+                        return Err(first);
+                    }
                 }
                 if let Ok(new_id) = self.refresh_client_id().await {
                     let retry = build_sc_url(path, &new_id, params);
@@ -1547,6 +1554,20 @@ async fn route_catalog(
                 Ok(v) => Ok(v),
                 Err(e) if e.contains("HTTP 401") => Err(e),
                 Err(_) => Ok(json!({ "id": null, "username": null })),
+            }
+        }
+        ["auth", "refresh"] => {
+            let cid = c.client_id().await.ok();
+            if crate::auth::try_refresh_oauth(cid.as_deref()).await {
+                Ok(json!({ "authenticated": true }))
+            } else if has_auth() {
+                // Verify whether current token is still accepted by SoundCloud.
+                match c.get("/me", &[]).await {
+                    Ok(_) => Ok(json!({ "authenticated": true })),
+                    Err(e) => Err(e),
+                }
+            } else {
+                Err("HTTP 401".into())
             }
         }
         ["auth", ..] => Ok(json!({ "authenticated": has_auth() })),

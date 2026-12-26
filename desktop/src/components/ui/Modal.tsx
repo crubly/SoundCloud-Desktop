@@ -136,13 +136,7 @@ function usePresence(open: boolean, ms = 200) {
   useEffect(() => {
     if (open) {
       setMounted(true);
-      // double rAF so the first painted frame is the `closed` state, then flip
       const id = requestAnimationFrame(() => requestAnimationFrame(() => setState('open')));
-      // Страховка на случай, если rAF не доедет (так уже было: кап FPS
-      // голодал вложенные колбэки). Открытость модалки — не косметика:
-      // без флипа она остаётся смонтированной на `opacity: 0`, и снаружи
-      // это выглядит как «модалки нет». Таймаут заведомо длиннее кадра,
-      // так что закрытое состояние успевает отрисоваться и анимация цела.
       const fallback = setTimeout(() => setState('open'), 100);
       return () => {
         cancelAnimationFrame(id);
@@ -202,7 +196,7 @@ export function ModalContent({
     <>
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: esc handled globally above */}
       <div
-        className={`modal-overlay fixed inset-0 ${zClass} bg-black/60 backdrop-blur-sm`}
+        className={`modal-overlay fixed inset-0 ${zClass} bg-black/60 backdrop-blur-sm ${state === 'closed' ? 'pointer-events-none' : ''}`}
         data-state={state}
         onClick={() => setOpen(false)}
       />

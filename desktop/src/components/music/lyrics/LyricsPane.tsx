@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { invoke } from '@tauri-apps/api/core';
 import { Loader2, Search } from '../../../lib/icons';
 import { getLyricsForTrack, searchLyricsManual } from '../../../lib/lyrics';
 import { getTrackDisplay } from '../../../lib/track-display';
@@ -80,6 +81,7 @@ export const LyricsPane = React.memo(({ track }: { track: Track }) => {
   useEffect(() => {
     setManualQuery(null);
     setIsEditing(false);
+    void invoke('audio_clear_lyrics_timeline').catch(() => {});
   }, [track.urn]);
 
   const { data: lyrics, isLoading } = useQuery({
