@@ -975,6 +975,37 @@ async fn route_catalog(
         }
         ["tracks", id, "comments"] => {
             let id = strip_urn(id);
+            if *method == warp::http::Method::POST {
+                if !has_auth() {
+                    return Err("requires SoundCloud sign-in".into());
+                }
+                let payload: Value = serde_json::from_slice(body).unwrap_or_else(|_| json!({}));
+                let comment_body = payload
+                    .get("comment")
+                    .and_then(|c| c.get("body"))
+                    .or_else(|| payload.get("body"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                if comment_body.is_empty() {
+                    return Err("HTTP 400".into());
+                }
+                let timestamp = payload
+                    .get("comment")
+                    .and_then(|c| c.get("timestamp"))
+                    .or_else(|| payload.get("timestamp"))
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
+                let sc_body = json!({
+                    "comment": {
+                        "body": comment_body,
+                        "timestamp": timestamp,
+                    }
+                });
+                return c
+                    .mutate_json_body(method, &format!("/tracks/{id}/comments"), Some(sc_body))
+                    .await;
+            }
             let offset = ((page - 1) * size).to_string();
             let v = c
                 .get(
@@ -983,6 +1014,8 @@ async fn route_catalog(
                         ("limit".into(), size.to_string()),
                         ("offset".into(), offset),
                         ("linked_partitioning".into(), "true".into()),
+                        ("threaded".into(), "0".into()),
+                        ("filter_replies".into(), "0".into()),
                     ],
                 )
                 .await;

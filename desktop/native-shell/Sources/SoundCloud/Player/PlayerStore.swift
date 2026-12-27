@@ -463,6 +463,8 @@ final class PlayerStore {
     }
 
     private func handleTrackEnd() {
+        core.send("audio_clear_lyrics_timeline")
+        core.send("touchbar_reset_lyrics")
         if let loop = abLoop, loop.b != nil, repeatMode != .one, queueIndex + 1 < queue.count {
             next()
             return
@@ -470,6 +472,7 @@ final class PlayerStore {
         if repeatMode == .one, let t = currentTrack {
             loadedUrn = nil
             load(t)
+            syncTouchBarLyrics(for: t)
             return
         }
         next()

@@ -365,8 +365,8 @@ final class TrackCommentsModel {
 
     func load(_ urn: String) async {
         self.urn = urn
-        comments = []; loading = true; page = 0; hasMore = false
-        await fetch(urn, page: 0)
+        comments = []; loading = true; page = 1; hasMore = false
+        await fetch(urn, page: 1)
         if self.urn == urn { loading = false }
     }
 

@@ -76,6 +76,9 @@ pub fn start_tick_emitter(app: &AppHandle) {
                             && !suppress_ended
                             && !state.ended_notified.swap(true, Ordering::Relaxed)
                         {
+                            *state.lyrics_timeline.lock().unwrap() = None;
+                            crate::touchbar::reset_lyrics();
+                            handle.emit("lyrics:active_line", Option::<usize>::None).ok();
                             handle.emit("audio:ended", ()).ok();
                         }
                     } else {

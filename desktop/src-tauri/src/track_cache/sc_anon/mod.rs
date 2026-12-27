@@ -26,7 +26,7 @@ const SC_USER_AGENT: &str =
 
 /// Preset preference: progressive first (one GET, no chunk failures), then
 /// HLS by preset preference.
-const PRESET_ORDER: &[&str] = &["mp3_1_0", "aac_160k", "opus_0_0", "abr_sq"];
+const PRESET_ORDER: &[&str] = &["mp3_1_0", "mp3_0_1", "mp3_0_0", "aac_160k", "opus_0_0", "abr_sq"];
 
 /// Circuit breaker: trip after this many consecutive network failures so users
 /// behind a regulator that blocks SC don't pay 1.5s connect-timeout per track.
@@ -419,6 +419,25 @@ impl AnonClient {
             return resp.json::<T>().await.map_err(|e| format!("decode: {e}"));
         }
 
+        if status.as_u16() == 401
+            && crate::auth::try_refresh_oauth(None).await
+        {
+            let retry_resp = apply_sc_auth(
+                self.client
+                    .get(url)
+                    .header("User-Agent", SC_USER_AGENT),
+            )
+            .send()
+            .await
+            .map_err(|e| format!("request: {e}"))?;
+            if retry_resp.status().is_success() {
+                return retry_resp
+                    .json::<T>()
+                    .await
+                    .map_err(|e| format!("decode: {e}"));
+            }
+        }
+
         if matches!(status.as_u16(), 401 | 403 | 404) {
             let anon_resp = self
                 .client
@@ -440,21 +459,30 @@ impl AnonClient {
     }
 }
 
-/// Drop previews/snipped/restricted, then rank: progressive first, then HLS,
-/// each ordered by preset preference.
+/// Drop encrypted/DRM transcodings, prefer full streams over previews/snipped,
+/// then rank: progressive first, then HLS, each ordered by preset preference.
 fn ranked_transcodings(transcodings: &[Transcoding]) -> Vec<&Transcoding> {
-    let candidates: Vec<&Transcoding> = transcodings
+    let not_encrypted = |t: &&Transcoding| {
+        let proto = t
+            .format
+            .as_ref()
+            .and_then(|f| f.protocol.as_deref())
+            .unwrap_or("");
+        !proto.contains("encrypted")
+    };
+
+    let full_candidates: Vec<&Transcoding> = transcodings
         .iter()
-        .filter(|t| {
-            let encrypted = t
-                .format
-                .as_ref()
-                .and_then(|f| f.protocol.as_deref())
-                .unwrap_or("")
-                .contains("encrypted");
-            !encrypted && !t.snipped.unwrap_or(false) && !t.url.contains("/preview")
-        })
+        .filter(|t| not_encrypted(t) && !t.snipped.unwrap_or(false) && !t.url.contains("/preview"))
         .collect();
+
+    // Fall back to non-encrypted preview/snipped transcodings only if SoundCloud
+    // returns no full stream at all (so tracks playable on SC still play here).
+    let candidates: Vec<&Transcoding> = if !full_candidates.is_empty() {
+        full_candidates
+    } else {
+        transcodings.iter().filter(|t| not_encrypted(t)).collect()
+    };
 
     if candidates.is_empty() {
         return Vec::new();

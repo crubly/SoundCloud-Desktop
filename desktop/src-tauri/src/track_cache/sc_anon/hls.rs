@@ -20,11 +20,23 @@ pub async fn download_progressive(client: &Client, url: &str) -> Result<Bytes, S
     Ok(data)
 }
 
-/// Fetch + concat every segment of an HLS playlist.
+/// Fetch + concat every segment of an HLS playlist (supports master playlists too).
 pub async fn download_hls_full(client: &Client, m3u8_url: &str) -> Result<Bytes, String> {
     let m3u8_text = fetch_bytes(client, m3u8_url).await?;
-    let m3u8_content = String::from_utf8_lossy(&m3u8_text);
-    let (init_url, segment_urls) = parse_m3u8(&m3u8_content, m3u8_url);
+    let mut m3u8_content = String::from_utf8_lossy(&m3u8_text).into_owned();
+    let mut playlist_url = m3u8_url.to_string();
+
+    // Handle multi-variant / master m3u8 playlists (e.g. abr_sq) by following the first variant.
+    if m3u8_content.contains("#EXT-X-STREAM-INF") {
+        let (_, variants) = parse_m3u8(&m3u8_content, &playlist_url);
+        if let Some(variant_url) = variants.first() {
+            let sub_bytes = fetch_bytes(client, variant_url).await?;
+            m3u8_content = String::from_utf8_lossy(&sub_bytes).into_owned();
+            playlist_url = variant_url.clone();
+        }
+    }
+
+    let (init_url, segment_urls) = parse_m3u8(&m3u8_content, &playlist_url);
 
     if segment_urls.is_empty() {
         return Err("No segments found in m3u8".into());

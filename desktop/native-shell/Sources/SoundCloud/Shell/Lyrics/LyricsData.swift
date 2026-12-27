@@ -178,8 +178,8 @@ final class LyricsCommentsModel {
             enum CodingKeys: String, CodingKey { case collection, page, hasMore = "has_more" }
         }
         var pages: [[LyricsComment]] = []
-        var page = 0
-        while page < 60 {
+        var page = 1
+        while page <= 60 {
             guard let p: P = try? await API.shared.get("/tracks/\(API.enc(urn))/comments?limit=20&page=\(page)"),
                   self.urn == urn else { break }
             pages.append((p.collection ?? []).compactMap(\.value))
