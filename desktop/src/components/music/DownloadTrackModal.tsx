@@ -48,6 +48,7 @@ export function DownloadTrackModal({
   const [format, setFormat] = useState<'m4a' | 'mp3'>(readSavedFormat);
   const [applySpeed, setApplySpeed] = useState(hasSpeedOrPitch);
   const [applyEq, setApplyEq] = useState(hasActiveEq);
+  const [cropCoverSquare, setCropCoverSquare] = useState(track.urn.startsWith('youtube:tracks:'));
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -55,7 +56,8 @@ export function DownloadTrackModal({
     setApplySpeed(Math.abs(getEffectivePlaybackRate() - 1) > 0.005);
     const s = useSettingsStore.getState();
     setApplyEq(s.eqEnabled && s.eqGains.some((g) => Math.abs(g) > 0.05));
-  }, [open]);
+    setCropCoverSquare(track.urn.startsWith('youtube:tracks:'));
+  }, [open, track.urn]);
 
   const selectFormat = (next: 'm4a' | 'mp3') => {
     setFormat(next);
@@ -101,6 +103,7 @@ export function DownloadTrackModal({
           format,
           speed: applySpeed && hasSpeedOrPitch ? effectiveRate : undefined,
           eqGains: applyEq && hasActiveEq ? eqGains : undefined,
+          cropCoverSquare,
         },
       );
       toast.success(t('track.downloaded'));
@@ -192,6 +195,33 @@ export function DownloadTrackModal({
             <span
               className={`size-5 shrink-0 rounded-[6px] border flex items-center justify-center transition-colors ${
                 applyEq
+                  ? 'bg-accent border-accent text-[var(--color-accent-contrast)]'
+                  : 'border-white/20 bg-white/[0.04] text-transparent'
+              }`}
+            >
+              <Check size={13} strokeWidth={2.5} />
+            </span>
+          </button>
+
+          {/* Square cover crop toggle */}
+          <button
+            type="button"
+            onClick={() => setCropCoverSquare((v) => !v)}
+            className="flex items-center justify-between gap-3 rounded-[var(--radius-ui)] border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.05] cursor-pointer"
+          >
+            <div className="min-w-0">
+              <p className="text-[13px] font-medium text-white/85">
+                {isRu ? 'Обрезать обложку в квадрат 1:1' : 'Crop cover to 1:1 square'}
+              </p>
+              <p className="text-[11.5px] text-white/45 truncate">
+                {isRu
+                  ? 'Убирает чёрные полосы у превью YouTube'
+                  : 'Removes letterboxing on YouTube thumbnails'}
+              </p>
+            </div>
+            <span
+              className={`size-5 shrink-0 rounded-[6px] border flex items-center justify-center transition-colors ${
+                cropCoverSquare
                   ? 'bg-accent border-accent text-[var(--color-accent-contrast)]'
                   : 'border-white/20 bg-white/[0.04] text-transparent'
               }`}

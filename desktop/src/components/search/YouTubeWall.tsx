@@ -1,6 +1,7 @@
 import { Loader2, Pause, Play } from 'lucide-react';
 import { memo, useCallback, useRef, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { getDownloadProgress, getYtStage, subscribe } from '../../lib/audio';
 import { art } from '../../lib/formatters';
 import { Youtube } from '../../lib/icons';
@@ -40,6 +41,7 @@ const YouTubeTile = memo(function YouTubeTile({
   getQueue: () => Track[];
 }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { isThis, isThisPlaying, togglePlay } = useTrackPlay(track, getQueue);
   const progress = useSyncExternalStore(subscribe, getDownloadProgress);
   const stage = useSyncExternalStore(subscribe, getYtStage);
@@ -138,8 +140,19 @@ const YouTubeTile = memo(function YouTubeTile({
         />
       )}
 
-      <div className="pt-2 px-0.5">
-        <p className="line-clamp-2 text-[13px] font-medium text-white/90 leading-snug">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => navigate(`/track/${encodeURIComponent(track.urn)}`)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            navigate(`/track/${encodeURIComponent(track.urn)}`);
+          }
+        }}
+        className="pt-2 px-0.5 cursor-pointer"
+      >
+        <p className="line-clamp-2 text-[13px] font-medium text-white/90 hover:text-white leading-snug">
           {track.title}
         </p>
         <p className="truncate text-[11px] text-white/45 pt-0.5">{track.user.username}</p>

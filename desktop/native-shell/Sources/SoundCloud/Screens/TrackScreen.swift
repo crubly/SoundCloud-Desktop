@@ -97,6 +97,15 @@ struct TrackPageExtras: Decodable, Hashable {
         }
     }
 
+    static func empty(duration: Int) -> TrackPageExtras {
+        TrackPageExtras(duration: duration, fullDuration: duration)
+    }
+
+    init(duration: Int? = nil, fullDuration: Int? = nil) {
+        self.duration = duration
+        self.fullDuration = fullDuration
+    }
+
     /// Playable duration (`track.duration`); the shared model keeps full_duration.
     func playable(_ t: Track) -> Int { duration ?? t.duration }
     /// `track.full_duration ?? track.duration`
@@ -193,6 +202,33 @@ struct TrackScreen: View {
     private func load() async {
         track = nil; extras = nil; failed = false
         related = []; relatedLoading = true; favoriters = []
+        if urn.hasPrefix(SearchTrackFactory.ytPrefix) {
+            let ytId = String(urn.dropFirst(SearchTrackFactory.ytPrefix.count))
+            let cached = player.currentTrack?.urn == urn
+                ? player.currentTrack
+                : (player.queue.first(where: { $0.urn == urn }) ?? likes.tracks.first(where: { $0.urn == urn }))
+            if let cached {
+                track = cached
+                extras = TrackPageExtras.empty(duration: cached.duration)
+                relatedLoading = false
+                return
+            }
+            do {
+                let meta: SearchYTItem = try await CoreBridge.shared.invoke(
+                    "yt_resolve",
+                    ["url": "https://www.youtube.com/watch?v=\(ytId)"]
+                )
+                if let built = SearchTrackFactory.youtube(meta) {
+                    track = built
+                    extras = TrackPageExtras.empty(duration: built.duration)
+                    relatedLoading = false
+                    return
+                }
+            } catch {}
+            failed = true
+            relatedLoading = false
+            return
+        }
         let e = API.enc(urn)
         do {
             let data = try await API.shared.data("GET", "/tracks/\(e)")

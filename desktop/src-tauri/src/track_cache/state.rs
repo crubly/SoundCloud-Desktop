@@ -1482,7 +1482,12 @@ impl TrackCacheState {
             if let Some(clean) = self.ensure_clean_for_export(&urn, &ffmpeg).await {
                 source_path = clean;
             }
-            if self.is_clean_path(&source_path) || options.is_mp3() || options.has_dsp() {
+            if self.is_clean_path(&source_path)
+                || options.is_mp3()
+                || options.has_dsp()
+                || options.crop_cover_square
+                || urn.starts_with("youtube:tracks:")
+            {
                 let cover = match cover_url {
                     Some(u) if !u.is_empty() => self.fetch_cover(&u).await,
                     _ => None,

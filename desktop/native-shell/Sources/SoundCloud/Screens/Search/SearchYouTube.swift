@@ -223,6 +223,8 @@ private struct SearchYouTubeTile: View {
             }
             .padding(.top, 8)
             .padding(.horizontal, 2)
+            .contentShape(Rectangle())
+            .onTapGesture { Router.shared.go(.track(track.urn)) }
         }
         .frame(width: width, alignment: .leading)
         .zIndex(hover ? 5 : 0)

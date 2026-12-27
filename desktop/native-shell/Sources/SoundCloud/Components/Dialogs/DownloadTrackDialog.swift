@@ -33,6 +33,7 @@ private struct DownloadTrackBody: View {
     @State private var format: String = UserDefaults.standard.string(forKey: "sc-download-format") == "mp3" ? "mp3" : "m4a"
     @State private var applySpeed = false
     @State private var applyEq = false
+    @State private var cropCoverSquare = false
     @Environment(\.accent) private var accent
     @Environment(\.modalDismiss) private var dismiss
 
@@ -91,6 +92,12 @@ private struct DownloadTrackBody: View {
                     subtitle: eqSummary,
                     on: applyEq
                 ) { applyEq.toggle() }
+
+                ToggleRow(
+                    title: isRu ? "Обрезать обложку в квадрат 1:1" : "Crop cover to 1:1 square",
+                    subtitle: isRu ? "Убирает чёрные полосы у превью YouTube" : "Removes letterboxing on YouTube thumbnails",
+                    on: cropCoverSquare
+                ) { cropCoverSquare.toggle() }
             }
             .padding(.top, 20)
 
@@ -127,6 +134,7 @@ private struct DownloadTrackBody: View {
         .onAppear {
             applySpeed = hasSpeedOrPitch
             applyEq = hasActiveEq
+            cropCoverSquare = track.urn.hasPrefix(SearchTrackFactory.ytPrefix)
         }
     }
 
@@ -165,8 +173,17 @@ private struct DownloadTrackBody: View {
 
         state.exporting = true
         defer { state.exporting = false }
+        if track.urn.hasPrefix(SearchTrackFactory.ytPrefix) {
+            let ytId = String(track.urn.dropFirst(SearchTrackFactory.ytPrefix.count))
+            do {
+                _ = try await CoreBridge.shared.invokeRaw("yt_ensure_audio", ["id": ytId])
+            } catch {
+                Toasts.shared.error(String(describing: error))
+                return
+            }
+        }
         let hq = settings.highQualityStreaming
-        var options: [String: Any] = ["format": ext]
+        var options: [String: Any] = ["format": ext, "cropCoverSquare": cropCoverSquare]
         if applySpeed && hasSpeedOrPitch { options["speed"] = effectiveRate }
         if applyEq && hasActiveEq { options["eqGains"] = settings.eqGains }
         let request: [String: Any] = [

@@ -258,6 +258,7 @@ pub struct ExportAudioOptions {
     pub format: String,
     pub speed: Option<f64>,
     pub eq_gains: Option<Vec<f64>>,
+    pub crop_cover_square: bool,
 }
 
 impl ExportAudioOptions {
@@ -348,11 +349,11 @@ pub async fn export_with_options(
 
     if fmt == "mp3" {
         if cover_tmp.is_some() {
+            cmd.args(["-map", "0:a", "-map", "1:v"]);
+            if opts.crop_cover_square {
+                cmd.args(["-vf", "crop='min(iw,ih)':'min(iw,ih)'"]);
+            }
             cmd.args([
-                "-map",
-                "0:a",
-                "-map",
-                "1:v",
                 "-c:a",
                 "libmp3lame",
                 "-b:a",
@@ -383,11 +384,14 @@ pub async fn export_with_options(
             &["-c:a", "aac", "-b:a", "256k"]
         };
         if cover_tmp.is_some() {
-            cmd.args(["-map", "0:a", "-map", "1:v"])
-                .args(audio_codec)
+            cmd.args(["-map", "0:a", "-map", "1:v"]);
+            if opts.crop_cover_square {
+                cmd.args(["-vf", "crop='min(iw,ih)':'min(iw,ih)'", "-c:v", "mjpeg"]);
+            } else {
+                cmd.args(["-c:v", "copy"]);
+            }
+            cmd.args(audio_codec)
                 .args([
-                    "-c:v",
-                    "copy",
                     "-disposition:v:0",
                     "attached_pic",
                     "-movflags",

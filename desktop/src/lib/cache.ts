@@ -313,6 +313,7 @@ export interface DownloadTrackOptions {
   format?: 'm4a' | 'mp3';
   speed?: number;
   eqGains?: number[];
+  cropCoverSquare?: boolean;
 }
 
 /** Download-to-file: writes M4A or MP3 (with optional speed/pitch + EQ DSP and
@@ -335,6 +336,10 @@ export async function downloadTrack(
   if (!dest) throw new Error('cancelled');
 
   const hq = useSettingsStore.getState().highQualityStreaming;
+  if (urn.startsWith('youtube:tracks:')) {
+    const ytId = urn.slice('youtube:tracks:'.length);
+    await invoke('yt_ensure_audio', { id: ytId });
+  }
   const request = await buildCacheRequest(urn, hq, options.durationMs);
   return invoke<string>('track_export', {
     request,
@@ -344,6 +349,7 @@ export async function downloadTrack(
       format: ext,
       speed: options.speed,
       eqGains: options.eqGains,
+      cropCoverSquare: options.cropCoverSquare,
     },
   });
 }

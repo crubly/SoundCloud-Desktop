@@ -83,6 +83,7 @@ pub struct ExportOptionsPayload {
     pub format: Option<String>,
     pub speed: Option<f64>,
     pub eq_gains: Option<Vec<f64>>,
+    pub crop_cover_square: Option<bool>,
 }
 
 /// Download-to-file. Pulls from the clean m4a cache, transcoding raw bytes or
@@ -120,6 +121,9 @@ pub async fn track_export(
                 format: opts.format.unwrap_or_else(|| "m4a".to_string()),
                 speed: opts.speed,
                 eq_gains: opts.eq_gains,
+                crop_cover_square: opts
+                    .crop_cover_square
+                    .unwrap_or_else(|| request.urn.starts_with("youtube:tracks:")),
             },
         )
         .await

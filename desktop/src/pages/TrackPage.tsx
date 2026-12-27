@@ -19,7 +19,9 @@ import {
 import { ChevronLeft, Loader2, Star } from '../lib/icons';
 import { setLikedUrn, useLiked } from '../lib/likes';
 import { useScdMeta } from '../lib/scdMeta';
+import { buildYouTubeTrack, isYouTubeUrn, resolveYouTubeVideo, youtubeIdFromUrn } from '../lib/youtube';
 import { useAuthStore } from '../stores/auth';
+import { useFavoritesStore } from '../stores/favorites';
 import { type Track, usePlayerStore } from '../stores/player';
 
 function HeroSkeleton() {
@@ -44,16 +46,35 @@ export const TrackPage = React.memo(function TrackPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
+  const isYt = isYouTubeUrn(urn);
+
   const {
     data: track,
     isLoading,
     isError,
   } = useQuery({
     queryKey: ['track', urn],
-    queryFn: () => api<Track>(`/tracks/${encodeURIComponent(urn!)}`),
+    queryFn: async () => {
+      if (isYt && urn) {
+        const st = usePlayerStore.getState();
+        const existing =
+          (st.currentTrack?.urn === urn ? st.currentTrack : null) ??
+          st.queue.find((t) => t.urn === urn) ??
+          useFavoritesStore.getState().tracks[urn] ??
+          null;
+        if (existing) return existing;
+        const id = youtubeIdFromUrn(urn);
+        if (!id) throw new Error('Invalid YouTube track URN');
+        const meta = await resolveYouTubeVideo(`https://www.youtube.com/watch?v=${id}`);
+        return buildYouTubeTrack(meta);
+      }
+      return api<Track>(`/tracks/${encodeURIComponent(urn!)}`);
+    },
     enabled: !!urn,
     staleTime: 30_000,
   });
+
+  const scUrn = isYt ? undefined : urn;
 
   const {
     comments,
@@ -61,11 +82,11 @@ export const TrackPage = React.memo(function TrackPage() {
     hasNextPage,
     isFetchingNextPage,
     isLoading: commentsLoading,
-  } = useTrackComments(urn);
+  } = useTrackComments(scUrn);
   const commentsSentinel = useInfiniteScroll(hasNextPage, isFetchingNextPage, fetchNextPage);
 
-  const { data: relatedData, isLoading: relatedLoading } = useRelatedTracks(urn, 10);
-  const { data: favoritersData } = useTrackFavoriters(urn, 12);
+  const { data: relatedData, isLoading: relatedLoading } = useRelatedTracks(scUrn, 10);
+  const { data: favoritersData } = useTrackFavoriters(scUrn, 12);
 
   const relatedRaw = useMemo(() => relatedData?.collection ?? [], [relatedData]);
   const related = useScdMeta(relatedRaw);
