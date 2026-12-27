@@ -40,6 +40,8 @@ pub fn audio_set_lyrics_timeline(
 
 pub fn audio_clear_lyrics_timeline(app: crate::host::AppHandle, state: State<'_, AudioState>) {
     *state.lyrics_timeline.lock().unwrap() = None;
+    crate::touchbar::reset_lyrics();
+    app.emit("lyrics:active_line", Option::<i64>::None).ok();
     log_sync(&app, "timeline cleared".into());
 }
 

@@ -427,12 +427,13 @@ use objc2_app_kit::{
     pub fn reset_lyrics() {
         {
             let mut state = STATE.lock().unwrap();
-            if state.lyrics.is_empty() && state.fraction == 0.0 {
-                return;
-            }
+            let was_empty = state.lyrics.is_empty() && state.fraction == 0.0;
             state.lyrics.clear();
             state.fraction = 0.0;
             state.lyrics_reset = true;
+            if was_empty {
+                return;
+            }
         }
         wake();
     }

@@ -29,6 +29,13 @@ struct RootView: View {
                         MainCanvas(hasWallpaper: !settings.backgroundImage.isEmpty)
                     }
 
+                    if !lyricsOpen {
+                        FloatingCommentsOverlay()
+                            .padding(.leading, sw)
+                            .padding(.bottom, 96)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    }
+
                     NowPlayingBar(queueOpen: $queueOpen, lyricsOpen: $lyricsOpen, windowWidth: geo.size.width)
                         .padding(.leading, sw)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

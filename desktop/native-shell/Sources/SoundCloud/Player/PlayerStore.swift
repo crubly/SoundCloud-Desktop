@@ -358,8 +358,12 @@ final class PlayerStore {
         let urn = track.urn
         Task { @MainActor in
             let res = await LyricsAPI.forTrack(track)
-            guard currentTrack?.urn == urn,
-                  let synced = res?.synced, !synced.isEmpty else { return }
+            guard currentTrack?.urn == urn else { return }
+            guard let synced = res?.synced, !synced.isEmpty else {
+                CoreBridge.shared.send("audio_clear_lyrics_timeline")
+                CoreBridge.shared.send("touchbar_reset_lyrics")
+                return
+            }
             let display = LyricsAPI.displayLines(synced)
             let payload: [[String: Any]] = display.map { l in
                 ["timeSecs": l.time, "text": l.text, "endSecs": l.end.map { $0 as Any } ?? NSNull(), "pause": l.pause]
