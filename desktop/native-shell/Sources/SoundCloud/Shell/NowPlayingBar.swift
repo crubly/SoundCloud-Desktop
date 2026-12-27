@@ -660,8 +660,6 @@ struct ReactCluster: View {
                 ReactButton(icon: "ThumbsDown", iconSize: 16, size: 36, filled: disliked, hoverBg: 0.04,
                             color: disliked ? Color.rgb(251, 113, 133) : Theme.white(0.3),
                             hoverColor: disliked ? Color.rgb(251, 113, 133) : Theme.white(0.6)) {
-                    let next = !disliked
-                    if next { player.purgeDisliked(track.urn) }
                     dislikes.toggle(track)
                 }
                 .help(disliked ? L("track.removeDislike") : L("track.dislike"))
@@ -751,25 +749,37 @@ struct HoverCircle: ButtonStyle {
 }
 
 extension PlayerStore {
-    /// `purgeDislikedFromQueue` — drops the track; if it was playing, moves on.
+    /// `purgeDislikedFromQueue` — drops the track; if it was playing, always advances to next (or autopilot).
     func purgeDisliked(_ urn: String) {
-        guard let idx = queue.firstIndex(where: { $0.urn == urn }) else { return }
-        let wasCurrent = idx == queueIndex
+        let wasCurrent = currentTrack?.urn == urn
+        let idx = queue.firstIndex(where: { $0.urn == urn })
+        let seedTrack = currentTrack ?? idx.map { queue[$0] }
         originalQueue = originalQueue?.filter { $0.urn != urn }
-        if queue.count <= 1 {
-            queue = []
-            queueIndex = -1
-            pause()
-            currentTrack = nil
+
+        if let idx {
+            queue.remove(at: idx)
+            if !wasCurrent {
+                if idx < queueIndex { queueIndex -= 1 }
+                persist()
+                return
+            }
+            if idx < queue.count {
+                queueIndex = idx
+                isPlaying = true
+                setCurrent(queue[idx])
+                return
+            }
+            queueIndex = max(-1, queue.count - 1)
+            persist()
+        } else if !wasCurrent {
             return
         }
-        if wasCurrent {
-            queue.remove(at: idx)
-            queueIndex = idx - 1
-            next()
+
+        if let seed = seedTrack {
+            continueWithRelated(from: seed)
         } else {
-            queue.remove(at: idx)
-            if idx < queueIndex { queueIndex -= 1 }
+            isPlaying = false
+            syncPlayState()
         }
     }
 }

@@ -50,6 +50,7 @@ struct RootView: View {
                 ShellPopoverHost()
                 ModalHost()
                 ToastOverlay()
+                UpdateOverlay()
             }
             .coordinateSpace(name: "sc.shell")
             .animation(Theme.ease(0.2), value: settings.sidebarCollapsed)

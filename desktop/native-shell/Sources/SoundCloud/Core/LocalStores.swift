@@ -21,7 +21,7 @@ final class DislikesStore {
         } else {
             urns.insert(track.urn)
             if LikesStore.shared.isLiked(track.urn) { LikesStore.shared.set(track, liked: false) }
-            PlayerStore.shared.purgeFromQueue(track.urn)
+            PlayerStore.shared.purgeDisliked(track.urn)
         }
         file["urns"] = Dictionary(uniqueKeysWithValues: urns.map { ($0, true) })
     }

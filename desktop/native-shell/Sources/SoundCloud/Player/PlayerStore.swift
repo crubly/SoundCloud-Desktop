@@ -44,6 +44,7 @@ final class PlayerStore {
     @ObservationIgnored private let file = PersistFile("sc-player.json")
     @ObservationIgnored private var loadedUrn: String?
     @ObservationIgnored private var loadGeneration = 0
+    @ObservationIgnored private var autopilotInFlight = false
     @ObservationIgnored private var subs: [CoreBridge.Subscription] = []
     @ObservationIgnored private let core = CoreBridge.shared
     @ObservationIgnored private var restoring = true
@@ -69,7 +70,7 @@ final class PlayerStore {
         if let t = currentTrack { PlaybackClock.shared.duration = t.durationSecs }
     }
 
-    private func persist() {
+    func persist() {
         guard !restoring else { return }
         file["volume"] = volume
         file["volumeBeforeMute"] = volumeBeforeMute
@@ -158,19 +159,83 @@ final class PlayerStore {
     }
 
     func next() {
-        guard !queue.isEmpty else { return }
+        guard !queue.isEmpty else {
+            if let last = currentTrack {
+                continueWithRelated(from: last)
+            }
+            return
+        }
         var idx = queueIndex + 1
         if idx >= queue.count {
-            guard repeatMode == .all else {
-                isPlaying = false
-                syncPlayState()
+            if repeatMode == .all {
+                idx = 0
+            } else {
+                if let last = currentTrack ?? queue.last {
+                    continueWithRelated(from: last)
+                } else {
+                    isPlaying = false
+                    syncPlayState()
+                }
                 return
             }
-            idx = 0
         }
         queueIndex = idx
         isPlaying = true
         setCurrent(queue[idx])
+    }
+
+    func continueWithRelated(from seed: Track) {
+        guard !autopilotInFlight else { return }
+        autopilotInFlight = true
+        Task { @MainActor in
+            defer { autopilotInFlight = false }
+            let existing = Set(queue.map(\.urn))
+            let disliked = DislikesStore.shared.urns
+            var fresh: [Track] = []
+            var seen = existing
+            seen.insert(seed.urn)
+
+            // 1. Try SC related tracks for the finished track.
+            if !seed.urn.hasPrefix("youtube:tracks:") {
+                struct RelatedResp: Decodable {
+                    var collection: [Lenient<Track>]?
+                }
+                if let resp: RelatedResp = try? await API.shared.get("/tracks/\(API.enc(seed.urn))/related") {
+                    for item in (resp.collection ?? []).compactMap(\.value) {
+                        if item.access == "blocked" || disliked.contains(item.urn) { continue }
+                        if seen.insert(item.urn).inserted {
+                            fresh.append(item)
+                        }
+                    }
+                }
+            }
+
+            // 2. Fallback to trending chart if related returned nothing.
+            if fresh.isEmpty {
+                struct ChartResp: Decodable {
+                    var collection: [Lenient<Track>]?
+                }
+                if let resp: ChartResp = try? await API.shared.get("/charts?limit=25") {
+                    for item in (resp.collection ?? []).compactMap(\.value) {
+                        if item.access == "blocked" || disliked.contains(item.urn) { continue }
+                        if seen.insert(item.urn).inserted {
+                            fresh.append(item)
+                        }
+                    }
+                }
+            }
+
+            guard !fresh.isEmpty else {
+                isPlaying = false
+                syncPlayState()
+                return
+            }
+            let startIdx = queue.count
+            queue.append(contentsOf: fresh)
+            queueIndex = startIdx
+            isPlaying = true
+            setCurrent(fresh[0])
+        }
     }
 
     func prev() {
@@ -273,7 +338,7 @@ final class PlayerStore {
 
     // MARK: engine
 
-    private func setCurrent(_ track: Track) {
+    func setCurrent(_ track: Track) {
         let changed = currentTrack?.urn != track.urn || loadedUrn != track.urn
         currentTrack = track
         persist()
@@ -309,7 +374,7 @@ final class PlayerStore {
         persist()
     }
 
-    private func syncPlayState() {
+    func syncPlayState() {
         if isPlaying, loadedUrn != currentTrack?.urn, let t = currentTrack {
             load(t)
             return

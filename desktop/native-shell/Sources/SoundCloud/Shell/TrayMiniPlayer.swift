@@ -192,7 +192,6 @@ struct MiniPlayer: View {
                     TrayIconButton(icon: "ThumbsDown", size: 16, tint: disliked ? Color(hex: "#fb7185") : nil, filled: disliked) {
                         if let track {
                             dislikes.toggle(track)
-                            if !disliked { player.next() }
                         }
                     }
                     VolumeSlider().padding(.leading, 4)

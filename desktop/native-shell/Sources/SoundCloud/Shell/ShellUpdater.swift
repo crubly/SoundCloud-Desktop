@@ -1,5 +1,7 @@
+import AppKit
 import Foundation
 import Observation
+import SwiftUI
 
 /// Port of `lib/updater.ts` (`useUpdaterStore` + `initUpdater`): checks on
 /// launch and then daily; the sidebar shows "Update vX" while one is available,
@@ -81,6 +83,84 @@ final class ShellUpdater {
             self.error = String(describing: error)
             progressSub?.cancel()
             progressSub = nil
+        }
+    }
+
+    func dismissError() {
+        error = nil
+    }
+}
+
+/// Fullscreen update screen matching `components/ui/UpdateOverlay.tsx`:
+/// centered app icon, progress bar + percentage at the bottom.
+struct UpdateOverlay: View {
+    @State private var updater = ShellUpdater.shared
+
+    var body: some View {
+        if updater.updating || updater.error != nil {
+            VStack {
+                Spacer(minLength: 0)
+
+                VStack(spacing: 20) {
+                    if let nsImg = NSApp.applicationIconImage {
+                        Image(nsImage: nsImg)
+                            .resizable()
+                            .interpolation(.high)
+                            .frame(width: 96, height: 96)
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .shadow(color: .black.opacity(0.6), radius: 24, y: 12)
+                    }
+
+                    if let err = updater.error {
+                        VStack(spacing: 10) {
+                            Text(err)
+                                .font(.ui(12))
+                                .foregroundStyle(Color.rgb(254, 202, 202))
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
+                                .frame(maxWidth: 420)
+                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.red.opacity(0.12)))
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.red.opacity(0.28), lineWidth: 1))
+
+                            Button(L("common.close")) { updater.dismissError() }
+                                .buttonStyle(.plain)
+                                .font(.ui(12, .medium))
+                                .foregroundStyle(Theme.white(0.75))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 6)
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.white(0.08)))
+                        }
+                    }
+                }
+
+                Spacer(minLength: 0)
+
+                VStack(spacing: 10) {
+                    GeometryReader { g in
+                        let pct = max(0.02, min(1.0, updater.percent / 100.0))
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Theme.white(0.1))
+                            Capsule()
+                                .fill(Color.white)
+                                .frame(width: g.size.width * pct)
+                                .animation(.easeOut(duration: 0.2), value: updater.percent)
+                        }
+                    }
+                    .frame(height: 6)
+
+                    Text("\(Int(updater.percent.rounded()))%")
+                        .font(.ui(12, .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.white(0.6))
+                }
+                .frame(maxWidth: 360)
+                .padding(.bottom, 48)
+            }
+            .padding(.horizontal, 32)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(hex: "#08080a")!)
+            .ignoresSafeArea()
         }
     }
 }
