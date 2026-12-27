@@ -281,8 +281,25 @@ final class PlayerStore {
             core.send("audio_clear_lyrics_timeline")
             core.send("touchbar_reset_lyrics")
             load(track)
+            syncTouchBarLyrics(for: track)
         } else {
             syncPlayState()
+        }
+    }
+
+    private func syncTouchBarLyrics(for track: Track) {
+        let settings = SettingsStore.shared
+        guard settings.touchBar, settings.touchBarLyricsAlways else { return }
+        let urn = track.urn
+        Task { @MainActor in
+            let res = await LyricsAPI.forTrack(track)
+            guard currentTrack?.urn == urn,
+                  let synced = res?.synced, !synced.isEmpty else { return }
+            let display = LyricsAPI.displayLines(synced)
+            let payload: [[String: Any]] = display.map { l in
+                ["timeSecs": l.time, "text": l.text, "endSecs": l.end.map { $0 as Any } ?? NSNull(), "pause": l.pause]
+            }
+            CoreBridge.shared.send("audio_set_lyrics_timeline", ["lines": payload])
         }
     }
 
@@ -333,12 +350,30 @@ final class PlayerStore {
             updateMetadata(track, duration: track.durationSecs)
 
             do {
-                var info: TrackCacheInfo? = try? await core.invoke("track_get_cache_info", ["urn": track.urn])
-                if info == nil {
-                    clock.loadProgress = 0
-                    info = try await ensureCached(track, hq: settings.highQualityStreaming)
+                let info: TrackCacheInfo
+                if track.urn.hasPrefix("youtube:tracks:") {
+                    let ytId = String(track.urn.dropFirst("youtube:tracks:".count))
+                    if let cached: TrackCacheInfo = try? await core.invoke("track_get_cache_info", ["urn": track.urn]) {
+                        info = cached
+                    } else {
+                        clock.loadProgress = 0
+                        struct YtAudioReady: Decodable {
+                            var path: String
+                            var durationMs: Int?
+                        }
+                        let ready: YtAudioReady = try await core.invoke("yt_ensure_audio", ["id": ytId])
+                        info = TrackCacheInfo(path: ready.path, quality: "mp3", source: "youtube")
+                    }
+                } else {
+                    var cached: TrackCacheInfo? = try? await core.invoke("track_get_cache_info", ["urn": track.urn])
+                    if cached == nil {
+                        clock.loadProgress = 0
+                        cached = try await ensureCached(track, hq: settings.highQualityStreaming)
+                    }
+                    guard let resolved = cached else { return }
+                    info = resolved
                 }
-                guard gen == loadGeneration, let info else { return }
+                guard gen == loadGeneration else { return }
                 playbackQuality = info.quality
                 playbackSource = info.source
                 let res: AudioLoadResult = try await core.invoke("audio_load_file", [
@@ -399,7 +434,7 @@ final class PlayerStore {
     private func afterLoad() {
         core.send(isPlaying ? "audio_play" : "audio_pause")
         core.send("audio_set_playback_state", ["playing": isPlaying])
-        let upcoming = queue.dropFirst(queueIndex + 1).prefix(3)
+        let upcoming = queue.dropFirst(queueIndex + 1).prefix(3).filter { !$0.urn.hasPrefix("youtube:tracks:") }
         let hq = SettingsStore.shared.highQualityStreaming
         if !upcoming.isEmpty {
             core.send("track_preload", ["entries": upcoming.map { cacheRequest($0, hq: hq) }])
@@ -418,6 +453,7 @@ final class PlayerStore {
 
     /// Fill in full metadata (stub tracks from playlists) in the background.
     private func hydrate(_ track: Track) {
+        guard !track.urn.hasPrefix("youtube:tracks:") else { return }
         guard track.user == nil || track.title.isEmpty else { return }
         Task { @MainActor in
             guard let full: Track = try? await API.shared.get("/tracks/\(API.enc(track.urn))") else { return }

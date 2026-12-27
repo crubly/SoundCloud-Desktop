@@ -231,10 +231,14 @@ private struct SearchYouTubeTile: View {
 
     private func togglePlay(_ isThis: Bool) {
         if isThis { player.togglePlay(); return }
-        // TODO(native): PlayerStore can't play `youtube:tracks:*` yet. Run the
-        // download→MP3 pipeline (shows the stage overlay) so the file is ready.
         let id = videoId
-        Task { await SearchYouTubePipeline.shared.prepare(id) }
+        let t = track
+        Task {
+            let ok = await SearchYouTubePipeline.shared.prepare(id)
+            if ok {
+                PlayerStore.shared.play(t, queue: [t])
+            }
+        }
     }
 
     static func formatDuration(_ ms: Int) -> String {
@@ -312,10 +316,16 @@ struct SearchResolveCard: View {
                 let meta: SearchYTItem = try await CoreBridge.shared.invoke("yt_resolve", ["url": url])
                 guard !Task.isCancelled else { return }
                 converting = true
-                // TODO(native): start playback once PlayerStore supports YouTube URNs.
                 let ok = await SearchYouTubePipeline.shared.prepare(meta.id)
                 guard !Task.isCancelled else { return }
-                if ok { onDone() } else { error = true }
+                if ok {
+                    if let t = SearchTrackFactory.youtube(meta) {
+                        PlayerStore.shared.play(t, queue: [t])
+                    }
+                    onDone()
+                } else {
+                    error = true
+                }
             } catch {
                 if !Task.isCancelled { self.error = true }
             }
