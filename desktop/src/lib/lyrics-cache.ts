@@ -14,11 +14,12 @@ export const CUSTOM_LYRICS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 interface CachedLyricsEntry {
   result: LyricsResult;
   savedAt: number;
+  custom?: boolean;
 }
 
 interface LyricsCacheState {
   entries: Record<string, CachedLyricsEntry>;
-  save: (scTrackId: string, result: LyricsResult) => void;
+  save: (scTrackId: string, result: LyricsResult, custom?: boolean) => void;
   clear: () => void;
 }
 
@@ -26,9 +27,12 @@ export const useLyricsCacheStore = create<LyricsCacheState>()(
   persist(
     (set) => ({
       entries: {},
-      save: (scTrackId, result) =>
+      save: (scTrackId, result, custom) =>
         set((s) => ({
-          entries: { ...s.entries, [scTrackId]: { result, savedAt: Date.now() } },
+          entries: {
+            ...s.entries,
+            [scTrackId]: { result, savedAt: Date.now(), ...(custom ? { custom: true } : {}) },
+          },
         })),
       clear: () => set({ entries: {} }),
     }),
@@ -40,18 +44,23 @@ export const useLyricsCacheStore = create<LyricsCacheState>()(
   ),
 );
 
-/** Read a cached result, honouring the favorite-forever / 30-day TTL rule.
- *  The returned result is tagged `source: 'cache'` so the UI can show where it came from. */
+/** Read a cached result, honouring the custom/favorite-forever & 30-day TTL rule.
+ *  The returned result is tagged `source: 'custom'` (for imported LRC) or `source: 'cache'`. */
 export function getCachedLyrics(scTrackId: string): LyricsResult | null {
   const entry = useLyricsCacheStore.getState().entries[scTrackId];
   if (!entry) return null;
+  const isCustom = entry.custom === true || entry.result.source === 'custom';
   const isFavorite = scTrackId in useFavoritesStore.getState().tracks;
-  if (!isFavorite && Date.now() - entry.savedAt > CUSTOM_LYRICS_TTL_MS) {
+  if (!isCustom && !isFavorite && Date.now() - entry.savedAt > CUSTOM_LYRICS_TTL_MS) {
     return null;
   }
-  return { ...entry.result, source: 'cache' };
+  return { ...entry.result, source: isCustom ? 'custom' : 'cache' };
 }
 
-export function saveLyricsToCache(scTrackId: string, result: LyricsResult): void {
-  useLyricsCacheStore.getState().save(scTrackId, result);
+export function saveLyricsToCache(
+  scTrackId: string,
+  result: LyricsResult,
+  opts?: { custom?: boolean },
+): void {
+  useLyricsCacheStore.getState().save(scTrackId, result, opts?.custom);
 }

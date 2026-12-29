@@ -18,6 +18,7 @@ const SOURCE_LABELS: Record<LyricsSource, string> = {
   self_gen: 'AI',
   none: '',
   cache: '',
+  custom: 'LRC',
 };
 
 interface CharCell {

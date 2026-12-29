@@ -1,9 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
-import React, { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import { Loader2, Search } from '../../../lib/icons';
-import { getLyricsForTrack, searchLyricsManual } from '../../../lib/lyrics';
+import { getLyricsForTrack, importLrcLyrics, searchLyricsManual } from '../../../lib/lyrics';
 import { getTrackDisplay } from '../../../lib/track-display';
 import type { Track } from '../../../stores/player';
 import { LyricsSourceBadge, PlainLyrics, SyncedLyrics } from './SyncedLyrics';
@@ -14,15 +14,35 @@ const ManualSearchPanel = React.memo(
     initialTitle,
     onCancel,
     onSubmit,
+    onImportLrc,
   }: {
     initialArtist: string;
     initialTitle: string;
     onCancel: () => void;
     onSubmit: (artist: string, title: string) => void;
+    onImportLrc: (rawText: string) => boolean;
   }) => {
     const { t } = useTranslation();
     const [artist, setArtist] = useState(initialArtist);
     const [title, setTitle] = useState(initialTitle);
+    const [importError, setImportError] = useState<string | null>(null);
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+    const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file) return;
+      try {
+        const text = await file.text();
+        if (!onImportLrc(text)) {
+          setImportError(t('track.importLrcError'));
+          return;
+        }
+        setImportError(null);
+      } catch {
+        setImportError(t('track.importLrcError'));
+      }
+    };
 
     return (
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6">
@@ -50,7 +70,22 @@ const ManualSearchPanel = React.memo(
               className="h-10 rounded-lg border border-white/10 bg-[#09090a] px-3 text-sm text-white"
             />
           </label>
-          <div className="flex flex-wrap justify-end gap-2">
+          {importError && <p className="text-xs text-red-400">{importError}</p>}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".lrc,.txt,text/plain"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="mr-auto h-9 rounded-md px-3 text-sm text-white/70 hover:bg-white/10 hover:text-white transition-colors active:scale-95 cursor-pointer"
+            >
+              {t('track.addLyrics')}
+            </button>
             <button
               type="button"
               onClick={onCancel}
@@ -74,6 +109,7 @@ const ManualSearchPanel = React.memo(
 
 export const LyricsPane = React.memo(({ track }: { track: Track }) => {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const [isEditing, setIsEditing] = useState(false);
   const [manualQuery, setManualQuery] = useState<{ artist: string; title: string } | null>(null);
 
@@ -110,6 +146,17 @@ export const LyricsPane = React.memo(({ track }: { track: Track }) => {
         onSubmit={(artist, title) => {
           setManualQuery({ artist, title });
           setIsEditing(false);
+        }}
+        onImportLrc={(rawText) => {
+          const imported = importLrcLyrics(track.urn, rawText);
+          if (!imported) return false;
+          setManualQuery(null);
+          queryClient.setQueryData(['lyrics', 'track', track.urn], imported);
+          if (!imported.synced) {
+            void invoke('audio_clear_lyrics_timeline').catch(() => {});
+          }
+          setIsEditing(false);
+          return true;
         }}
       />
     );

@@ -15,7 +15,7 @@ struct LyricLine: Identifiable, Equatable {
 }
 
 enum LyricsSource: String {
-    case lrclib, musixmatch, genius, netease, self_gen, none, cache
+    case lrclib, musixmatch, genius, netease, self_gen, none, cache, custom
 
     var label: String {
         switch self {
@@ -25,6 +25,7 @@ enum LyricsSource: String {
         case .netease: return "NetEase"
         case .self_gen: return L("track.selfGenerated")
         case .cache: return L("track.cachedLyrics")
+        case .custom: return L("track.customLyrics", fallback: "LRC")
         case .none: return ""
         }
     }
@@ -62,6 +63,8 @@ enum LyricsSettings {
 enum LyricsAPI {
     private static var cache: [String: LyricsResult] = [:]
     private static var custom: [String: LyricsResult] = [:]
+    private static let persistFile = PersistFile("sc-lyrics-cache.json")
+    private static let ttlMs: Double = 30 * 24 * 60 * 60 * 1000
 
     private struct Backend: Decodable {
         var syncedLrc: String?
@@ -69,23 +72,151 @@ enum LyricsAPI {
         var source: String?
     }
 
-    /// `parseLRC` — `[mm:ss.xx] text`, empty lines dropped.
+    private struct PersistedLine: Codable {
+        var time: Double
+        var text: String
+    }
+
+    private struct PersistedResult: Codable {
+        var plain: String?
+        var synced: [PersistedLine]?
+        var source: String
+        var language: String?
+    }
+
+    private struct PersistedEntry: Codable {
+        var result: PersistedResult
+        var savedAt: Double
+        var custom: Bool?
+    }
+
+    /// `parseLRC` — supports `[m:ss.xx]`, `[mm:ss.xxx]`, `[mm:ss:xx]`, `[mm:ss]`,
+    /// multiple timestamps per line, `[offset:ms]`, CRLF, UTF-8 BOM, and strips `<mm:ss.xx>` inline tags.
     static func parse(_ lrc: String) -> [LyricLine] {
-        let re = try! NSRegularExpression(pattern: #"^\[(\d{2}):(\d{2})\.(\d{2,3})\]\s*(.*)"#)
-        var out: [LyricLine] = []
-        for raw in lrc.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = String(raw)
+        let cleaned = lrc
+            .replacingOccurrences(of: "\u{FEFF}", with: "")
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        let offsetRe = try! NSRegularExpression(pattern: #"^\[offset:\s*([+-]?\d+)\s*\]$"#, options: [.caseInsensitive])
+        let tsRe = try! NSRegularExpression(pattern: #"\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]"#)
+        let wordTagRe = try! NSRegularExpression(pattern: #"<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>"#)
+
+        var offsetSec: Double = 0
+        var entries: [(time: Double, text: String, order: Int)] = []
+        var order = 0
+
+        for raw in cleaned.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(raw).trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty else { continue }
             let ns = line as NSString
-            guard let m = re.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { continue }
-            let mm = Double(ns.substring(with: m.range(at: 1))) ?? 0
-            let ss = Double(ns.substring(with: m.range(at: 2))) ?? 0
-            var frac = ns.substring(with: m.range(at: 3))
-            while frac.count < 3 { frac += "0" }
-            let text = ns.substring(with: m.range(at: 4)).trimmingCharacters(in: .whitespaces)
-            guard !text.isEmpty else { continue }
-            out.append(LyricLine(id: out.count, time: mm * 60 + ss + (Double(frac) ?? 0) / 1000, text: text))
+            let fullRange = NSRange(location: 0, length: ns.length)
+
+            if let om = offsetRe.firstMatch(in: line, range: fullRange),
+               let ms = Double(ns.substring(with: om.range(at: 1))) {
+                offsetSec = ms / 1000.0
+                continue
+            }
+
+            let matches = tsRe.matches(in: line, range: fullRange)
+            guard !matches.isEmpty else { continue }
+
+            // Collect leading consecutive timestamps on the line.
+            var times: [Double] = []
+            var cursor = 0
+            for m in matches {
+                if m.range.location != cursor { break }
+                let mm = Double(ns.substring(with: m.range(at: 1))) ?? 0
+                let ss = Double(ns.substring(with: m.range(at: 2))) ?? 0
+                var fracSec: Double = 0
+                if m.range(at: 3).location != NSNotFound {
+                    var frac = ns.substring(with: m.range(at: 3))
+                    while frac.count < 3 { frac += "0" }
+                    fracSec = (Double(frac) ?? 0) / 1000.0
+                }
+                times.append(mm * 60 + ss + fracSec)
+                cursor = m.range.location + m.range.length
+            }
+            guard !times.isEmpty else { continue }
+
+            let rawText = ns.substring(from: cursor)
+            let stripped = wordTagRe.stringByReplacingMatches(
+                in: rawText,
+                range: NSRange(location: 0, length: (rawText as NSString).length),
+                withTemplate: ""
+            ).trimmingCharacters(in: .whitespaces)
+            guard !stripped.isEmpty else { continue }
+
+            for t in times {
+                entries.append((time: max(0, t - offsetSec), text: stripped, order: order))
+                order += 1
+            }
         }
-        return out
+
+        entries.sort { a, b in
+            a.time == b.time ? a.order < b.order : a.time < b.time
+        }
+        return entries.enumerated().map { i, e in
+            LyricLine(id: i, time: e.time, text: e.text)
+        }
+    }
+
+    private static func loadPersisted(_ urn: String) -> LyricsResult? {
+        guard let entries = persistFile.decode("entries", as: [String: PersistedEntry].self),
+              let entry = entries[urn] else { return nil }
+        let isCustom = entry.custom == true || entry.result.source == LyricsSource.custom.rawValue
+        let isLiked = LikesStore.shared.likedUrns.contains(urn)
+        let nowMs = Date().timeIntervalSince1970 * 1000
+        if !isCustom && !isLiked && (nowMs - entry.savedAt) > ttlMs {
+            return nil
+        }
+        let synced = entry.result.synced?.enumerated().map { i, l in
+            LyricLine(id: i, time: l.time, text: l.text)
+        }
+        let nonEmptySynced = (synced?.isEmpty ?? true) ? nil : synced
+        guard nonEmptySynced != nil || !(entry.result.plain ?? "").isEmpty else { return nil }
+        return LyricsResult(
+            plain: entry.result.plain,
+            synced: nonEmptySynced,
+            source: isCustom ? .custom : .cache
+        )
+    }
+
+    private static func savePersisted(_ urn: String, _ result: LyricsResult, isCustom: Bool) {
+        var entries = persistFile.decode("entries", as: [String: PersistedEntry].self) ?? [:]
+        let persisted = PersistedResult(
+            plain: result.plain,
+            synced: result.synced?.map { PersistedLine(time: $0.time, text: $0.text) },
+            source: isCustom ? LyricsSource.custom.rawValue : result.source.rawValue,
+            language: nil
+        )
+        entries[urn] = PersistedEntry(
+            result: persisted,
+            savedAt: Date().timeIntervalSince1970 * 1000,
+            custom: isCustom ? true : nil
+        )
+        persistFile.encode("entries", entries)
+    }
+
+    static func importLrc(rawText: String, urn: String) -> LyricsResult? {
+        let trimmed = rawText
+            .replacingOccurrences(of: "\u{FEFF}", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let synced = parse(trimmed)
+        let res: LyricsResult
+        if !synced.isEmpty {
+            res = LyricsResult(
+                plain: synced.map(\.text).joined(separator: "\n"),
+                synced: synced,
+                source: .custom
+            )
+        } else {
+            res = LyricsResult(plain: trimmed, synced: nil, source: .custom)
+        }
+        custom[urn] = res
+        cache[urn] = res
+        savePersisted(urn, res, isCustom: true)
+        return res
     }
 
     /// `buildDisplayLines` — inserts ♪♪♪ markers for ≥4.5s gaps, sets karaoke ends.
@@ -119,6 +250,10 @@ enum LyricsAPI {
 
     static func forTrack(_ track: Track) async -> LyricsResult? {
         if let c = custom[track.urn] ?? cache[track.urn] { return c }
+        if let persisted = loadPersisted(track.urn) {
+            cache[track.urn] = persisted
+            return persisted
+        }
         let b: Backend? = try? await API.shared.get("/lyrics/\(API.enc(track.urn))")
         let r = result(b)
         if let r { cache[track.urn] = r }
@@ -130,7 +265,11 @@ enum LyricsAPI {
         if durationMs > 0 { qs += "&duration=\(durationMs)" }
         let b: Backend? = try? await API.shared.get("/lyrics/search?\(qs)")
         let r = result(b)
-        if let r { custom[urn] = r }
+        if let r {
+            custom[urn] = r
+            cache[urn] = r
+            savePersisted(urn, r, isCustom: false)
+        }
         return r
     }
 }

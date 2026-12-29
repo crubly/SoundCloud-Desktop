@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 // `lyrics/LyricsPane.tsx` + `lyrics/SyncedLyrics.tsx` (karaoke sweep,
 // per-line states, auto-centering, ♪♪♪ pause bars) + PlainLyrics + source badge.
@@ -29,6 +30,19 @@ struct LyricsPane: View {
                             manual = (a, t)
                             editing = false
                             Task { await run() }
+                        },
+                        onImportLrc: { rawText in
+                            guard let imported = LyricsAPI.importLrc(rawText: rawText, urn: track.urn) else {
+                                return false
+                            }
+                            result = imported
+                            loading = false
+                            manual = nil
+                            editing = false
+                            if imported.synced == nil {
+                                CoreBridge.shared.send("audio_clear_lyrics_timeline")
+                            }
+                            return true
                         }
                     )
                 } else if loading {
@@ -186,12 +200,21 @@ struct LyricsIconButton: View {
 private struct LyricsManualSearch: View {
     let onCancel: () -> Void
     let onSubmit: (String, String) -> Void
+    let onImportLrc: (String) -> Bool
     @State private var artist: String
     @State private var title: String
+    @State private var importError: String?
 
-    init(initialArtist: String, initialTitle: String, onCancel: @escaping () -> Void, onSubmit: @escaping (String, String) -> Void) {
+    init(
+        initialArtist: String,
+        initialTitle: String,
+        onCancel: @escaping () -> Void,
+        onSubmit: @escaping (String, String) -> Void,
+        onImportLrc: @escaping (String) -> Bool
+    ) {
         self.onCancel = onCancel
         self.onSubmit = onSubmit
+        self.onImportLrc = onImportLrc
         _artist = State(initialValue: initialArtist)
         _title = State(initialValue: initialTitle)
     }
@@ -200,13 +223,45 @@ private struct LyricsManualSearch: View {
         !artist.trimmingCharacters(in: .whitespaces).isEmpty && !title.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
+    private func pickLrcFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        var types: [UTType] = [.plainText]
+        if let lrcType = UTType(filenameExtension: "lrc") {
+            types.insert(lrcType, at: 0)
+        }
+        panel.allowedContentTypes = types
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let data = try? Data(contentsOf: url) else {
+            importError = L("track.importLrcError")
+            return
+        }
+        let text = String(data: data, encoding: .utf8)
+            ?? String(data: data, encoding: .windowsCP1251)
+            ?? String(data: data, encoding: .utf16)
+            ?? String(data: data, encoding: .isoLatin1)
+        guard let text, onImportLrc(text) else {
+            importError = L("track.importLrcError")
+            return
+        }
+        importError = nil
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 Text(L("track.manualSearch")).font(.ui(16, .semibold)).foregroundStyle(Theme.white(0.95))
                 field(L("table.artist"), $artist)
                 field(L("table.song"), $title)
+                if let importError {
+                    Text(importError)
+                        .font(.ui(12))
+                        .foregroundStyle(Color(hex: "#f87171")!)
+                }
                 HStack(spacing: 8) {
+                    LyricsTextButton(label: L("track.addLyrics"), action: pickLrcFile)
                     Spacer()
                     LyricsTextButton(label: L("common.back"), action: onCancel)
                     Button {
