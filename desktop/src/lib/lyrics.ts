@@ -17,6 +17,8 @@ export type LyricsSource =
 export interface LyricLine {
   time: number;
   text: string;
+  /** Optional explicit end time (e.g. from an empty `[mm:ss.xx]` stop-marker in LRC). */
+  end?: number;
 }
 
 export interface LyricsResult {
@@ -65,7 +67,6 @@ export function parseLRC(lrc: string): LyricLine[] {
     if (times.length === 0) continue;
 
     const text = rest.replace(/<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/g, '').trim();
-    if (!text) continue;
 
     for (const t of times) {
       entries.push({ time: Math.max(0, t - offsetSec), text, order: order++ });
@@ -73,7 +74,18 @@ export function parseLRC(lrc: string): LyricLine[] {
   }
 
   entries.sort((a, b) => (a.time === b.time ? a.order - b.order : a.time - b.time));
-  return entries.map(({ time, text }) => ({ time, text }));
+  const out: LyricLine[] = [];
+  for (const e of entries) {
+    if (!e.text) {
+      const prev = out[out.length - 1];
+      if (prev && prev.end == null && e.time > prev.time) {
+        prev.end = e.time;
+      }
+      continue;
+    }
+    out.push({ time: e.time, text: e.text });
+  }
+  return out;
 }
 
 export function importLrcLyrics(scTrackId: string, rawText: string): LyricsResult | null {

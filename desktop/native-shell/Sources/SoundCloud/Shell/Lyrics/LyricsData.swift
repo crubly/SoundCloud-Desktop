@@ -75,6 +75,7 @@ enum LyricsAPI {
     private struct PersistedLine: Codable {
         var time: Double
         var text: String
+        var end: Double?
     }
 
     private struct PersistedResult: Codable {
@@ -144,7 +145,6 @@ enum LyricsAPI {
                 range: NSRange(location: 0, length: (rawText as NSString).length),
                 withTemplate: ""
             ).trimmingCharacters(in: .whitespaces)
-            guard !stripped.isEmpty else { continue }
 
             for t in times {
                 entries.append((time: max(0, t - offsetSec), text: stripped, order: order))
@@ -155,9 +155,17 @@ enum LyricsAPI {
         entries.sort { a, b in
             a.time == b.time ? a.order < b.order : a.time < b.time
         }
-        return entries.enumerated().map { i, e in
-            LyricLine(id: i, time: e.time, text: e.text)
+        var out: [LyricLine] = []
+        for e in entries {
+            if e.text.isEmpty {
+                if let lastIdx = out.indices.last, out[lastIdx].end == nil, e.time > out[lastIdx].time {
+                    out[lastIdx].end = e.time
+                }
+                continue
+            }
+            out.append(LyricLine(id: out.count, time: e.time, text: e.text))
         }
+        return out
     }
 
     private static func loadPersisted(_ urn: String) -> LyricsResult? {
@@ -170,7 +178,7 @@ enum LyricsAPI {
             return nil
         }
         let synced = entry.result.synced?.enumerated().map { i, l in
-            LyricLine(id: i, time: l.time, text: l.text)
+            LyricLine(id: i, time: l.time, text: l.text, end: l.end)
         }
         let nonEmptySynced = (synced?.isEmpty ?? true) ? nil : synced
         guard nonEmptySynced != nil || !(entry.result.plain ?? "").isEmpty else { return nil }
@@ -185,7 +193,7 @@ enum LyricsAPI {
         var entries = persistFile.decode("entries", as: [String: PersistedEntry].self) ?? [:]
         let persisted = PersistedResult(
             plain: result.plain,
-            synced: result.synced?.map { PersistedLine(time: $0.time, text: $0.text) },
+            synced: result.synced?.map { PersistedLine(time: $0.time, text: $0.text, end: $0.end) },
             source: isCustom ? LyricsSource.custom.rawValue : result.source.rawValue,
             language: nil
         )
@@ -219,26 +227,61 @@ enum LyricsAPI {
         return res
     }
 
-    /// `buildDisplayLines` — inserts ♪♪♪ markers for ≥4.5s gaps, sets karaoke ends.
+    /// `buildDisplayLines` — respects empty LRC stop-timestamps (`line.end`),
+    /// estimates natural line duration before instrumental breaks (1.0–2.6s),
+    /// and inserts ♪♪♪ right after the line finishes.
     static func displayLines(_ lines: [LyricLine]) -> [LyricLine] {
         guard !lines.isEmpty else { return [] }
-        var out: [LyricLine] = []
-        for (i, cur) in lines.enumerated() {
-            if i > 0 {
-                let prev = lines[i - 1]
-                if cur.time - prev.time >= 4.5 {
-                    out.append(LyricLine(id: 0, time: prev.time + 0.5, text: "♪♪♪", pause: true))
+        let pauseGapThreshold = 4.0
+        let minPauseShow = 2.0
+        let minEst = 1.0
+        let maxEst = 2.6
+
+        var rates: [Double] = []
+        if lines.count > 1 {
+            for i in 0..<(lines.count - 1) {
+                let gap = (lines[i].end ?? lines[i + 1].time) - lines[i].time
+                let len = lines[i].text.trimmingCharacters(in: .whitespaces).count
+                if len >= 4 && gap >= 0.6 && gap <= 4.5 {
+                    rates.append(gap / Double(len))
                 }
-            } else if cur.time >= 4.5 {
-                out.append(LyricLine(id: 0, time: 0.05, text: "♪♪♪", pause: true))
             }
-            out.append(cur)
         }
-        var nextReal: Double?
-        for i in out.indices.reversed() where !out[i].pause {
-            out[i].end = nextReal ?? out[i].time + 2.6
-            nextReal = out[i].time
+        let secPerChar: Double
+        if rates.isEmpty {
+            secPerChar = 0.065
+        } else {
+            rates.sort()
+            secPerChar = min(0.12, max(0.03, rates[rates.count / 2]))
         }
+
+        var out: [LyricLine] = []
+        if lines[0].time >= pauseGapThreshold {
+            out.append(LyricLine(id: 0, time: 0.05, text: "♪♪♪", pause: true))
+        }
+
+        for i in lines.indices {
+            let cur = lines[i]
+            let next: LyricLine? = (i + 1 < lines.count) ? lines[i + 1] : nil
+            let estDur = min(maxEst, max(minEst, Double(cur.text.trimmingCharacters(in: .whitespaces).count) * secPerChar))
+
+            let lineEnd: Double
+            if let explicitEnd = cur.end, explicitEnd > cur.time {
+                lineEnd = next.map { min(explicitEnd, $0.time) } ?? explicitEnd
+            } else if let next {
+                let gap = next.time - cur.time
+                lineEnd = gap >= pauseGapThreshold ? min(next.time, cur.time + estDur) : next.time
+            } else {
+                lineEnd = cur.time + estDur
+            }
+
+            out.append(LyricLine(id: 0, time: cur.time, text: cur.text, pause: false, end: lineEnd))
+
+            if let next, next.time - lineEnd >= minPauseShow {
+                out.append(LyricLine(id: 0, time: lineEnd, text: "♪♪♪", pause: true))
+            }
+        }
+
         return out.enumerated().map { i, l in LyricLine(id: i, time: l.time, text: l.text, pause: l.pause, end: l.end) }
     }
 
@@ -254,7 +297,7 @@ enum LyricsAPI {
         }
         let isCustom = entry.custom == true || entry.result.source == LyricsSource.custom.rawValue
         let synced = entry.result.synced?.enumerated().map { i, l in
-            LyricLine(id: i, time: l.time, text: l.text)
+            LyricLine(id: i, time: l.time, text: l.text, end: l.end)
         }
         let nonEmptySynced = (synced?.isEmpty ?? true) ? nil : synced
         guard nonEmptySynced != nil || !(entry.result.plain ?? "").isEmpty else { return nil }

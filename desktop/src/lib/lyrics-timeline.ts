@@ -1,47 +1,72 @@
 import type { LyricLine } from './lyrics';
 
 export const PAUSE_MARKER = '♪♪♪';
-const PAUSE_GAP_THRESHOLD = 4.5; // seconds — when to insert ♪♪♪
+const PAUSE_GAP_THRESHOLD = 4.0; // seconds between consecutive lyric starts
+const MIN_PAUSE_SHOW = 2.0; // minimum remaining instrumental break to show ♪♪♪
+const MIN_LINE_EST = 1.0;
+const MAX_LINE_EST = 2.6;
 
 export type DisplayLine = LyricLine & { pause?: boolean; duration?: number; end?: number };
 
+function estimateSecPerChar(lines: LyricLine[]): number {
+  const rates: number[] = [];
+  for (let i = 0; i < lines.length - 1; i++) {
+    const gap = (lines[i].end ?? lines[i + 1].time) - lines[i].time;
+    const len = lines[i].text.trim().length;
+    if (len >= 4 && gap >= 0.6 && gap <= 4.5) {
+      rates.push(gap / len);
+    }
+  }
+  if (rates.length === 0) return 0.065;
+  rates.sort((a, b) => a - b);
+  const median = rates[Math.floor(rates.length / 2)];
+  return Math.min(0.12, Math.max(0.03, median));
+}
+
 export function buildDisplayLines(lines: LyricLine[]): DisplayLine[] {
   if (!lines.length) return [];
+  const secPerChar = estimateSecPerChar(lines);
   const out: DisplayLine[] = [];
+
+  if (lines[0].time >= PAUSE_GAP_THRESHOLD) {
+    out.push({
+      time: 0.05,
+      text: PAUSE_MARKER,
+      pause: true,
+      duration: Math.max(0.5, lines[0].time - 0.1),
+    });
+  }
+
   for (let i = 0; i < lines.length; i++) {
     const cur = lines[i];
-    const prev = lines[i - 1];
-    if (prev) {
-      const gap = cur.time - prev.time;
-      if (gap >= PAUSE_GAP_THRESHOLD) {
-        out.push({
-          time: prev.time + 0.5,
-          text: PAUSE_MARKER,
-          pause: true,
-          duration: gap - 0.6,
-        });
-      }
-    } else if (cur.time >= PAUSE_GAP_THRESHOLD) {
+    const next = lines[i + 1];
+    const estDur = Math.min(
+      MAX_LINE_EST,
+      Math.max(MIN_LINE_EST, cur.text.trim().length * secPerChar),
+    );
+
+    let lineEnd: number;
+    if (cur.end != null && cur.end > cur.time) {
+      lineEnd = next ? Math.min(cur.end, next.time) : cur.end;
+    } else if (next) {
+      const gap = next.time - cur.time;
+      lineEnd = gap >= PAUSE_GAP_THRESHOLD ? Math.min(next.time, cur.time + estDur) : next.time;
+    } else {
+      lineEnd = cur.time + estDur;
+    }
+
+    out.push({ ...cur, end: lineEnd });
+
+    if (next && next.time - lineEnd >= MIN_PAUSE_SHOW) {
       out.push({
-        time: 0.05,
+        time: lineEnd,
         text: PAUSE_MARKER,
         pause: true,
-        duration: Math.max(0.5, cur.time - 0.1),
+        duration: Math.max(0.5, next.time - lineEnd),
       });
     }
-    out.push(cur);
   }
-  // Karaoke span: each verse fills up to the NEXT verse start, ignoring ♪♪♪
-  // markers, so a line never "completes" in the short run-up to an instrumental
-  // break — it fills across the break and lands on 100% exactly when singing
-  // resumes. (Backwards pass: end = time of the next later real verse.)
-  let nextRealTime: number | null = null;
-  for (let i = out.length - 1; i >= 0; i--) {
-    const line = out[i];
-    if (line.pause) continue;
-    line.end = nextRealTime ?? line.time + 2.6;
-    nextRealTime = line.time;
-  }
+
   return out;
 }
 
