@@ -292,7 +292,7 @@ enum LyricsAPI {
     }
 
     private static func fetchFromLanPeers(_ urn: String) async -> LyricsResult? {
-        guard let entry: PersistedEntry = try? await CoreBridge.shared.call("lan_fetch_peer_lyrics", ["urn": urn]) else {
+        guard let entry = (try? await CoreBridge.shared.invoke("lan_fetch_peer_lyrics", ["urn": urn], as: PersistedEntry?.self)) ?? nil else {
             return nil
         }
         let isCustom = entry.custom == true || entry.result.source == LyricsSource.custom.rawValue
