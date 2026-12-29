@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { api } from './api';
 import { getCachedLyrics, saveLyricsToCache } from './lyrics-cache';
 import type { Track } from '../stores/player';
@@ -108,9 +109,38 @@ function toResult(data: BackendLyricsResponse | null): LyricsResult | null {
   };
 }
 
+interface LanLyricsEntry {
+  result?: LyricsResult;
+  custom?: boolean;
+}
+
+async function fetchLyricsFromLanPeers(scTrackId: string): Promise<LyricsResult | null> {
+  try {
+    const entry = await invoke<LanLyricsEntry | null>('lan_fetch_peer_lyrics', { urn: scTrackId });
+    if (!entry?.result) return null;
+    const isCustom = entry.custom === true || entry.result.source === 'custom';
+    const hasSynced = Array.isArray(entry.result.synced) && entry.result.synced.length > 0;
+    const hasPlain = Boolean(entry.result.plain?.trim());
+    if (!hasSynced && !hasPlain) return null;
+    const res: LyricsResult = {
+      plain: entry.result.plain ?? null,
+      synced: hasSynced ? entry.result.synced : null,
+      source: isCustom ? 'custom' : 'cache',
+      language: entry.result.language ?? null,
+    };
+    saveLyricsToCache(scTrackId, res, { custom: isCustom });
+    return res;
+  } catch {
+    return null;
+  }
+}
+
 /** Load lyrics by track URN/id. Backend resolves artist/title itself and writes to cache. */
 export async function getLyricsByTrack(scTrackId: string): Promise<LyricsResult | null> {
   const cached = getCachedLyrics(scTrackId);
+  if (cached?.source === 'custom') return cached;
+  const fromPeer = await fetchLyricsFromLanPeers(scTrackId);
+  if (fromPeer) return fromPeer;
   if (cached) return cached;
   const data = await api<BackendLyricsResponse>(
     `/lyrics/${encodeURIComponent(scTrackId)}`,
@@ -147,6 +177,9 @@ function youtubeArtistTitle(track: Track): { artist: string; title: string } {
 export async function getLyricsForTrack(track: Track): Promise<LyricsResult | null> {
   if (!isYouTubeUrn(track.urn)) return getLyricsByTrack(track.urn);
   const cached = getCachedLyrics(track.urn);
+  if (cached?.source === 'custom') return cached;
+  const fromPeer = await fetchLyricsFromLanPeers(track.urn);
+  if (fromPeer) return fromPeer;
   if (cached) return cached;
   const { artist, title } = youtubeArtistTitle(track);
   if (!title) return null;

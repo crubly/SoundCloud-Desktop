@@ -136,6 +136,7 @@ pub fn run() {
             crate::network::edge::edge_note,
             crate::lan_sync::lan_set_state,
             crate::lan_sync::lan_list_peers,
+            crate::lan_sync::lan_fetch_peer_lyrics,
             crate::updater::check_app_update,
             crate::updater::install_app_update,
             crate::lan_sync::lan_send_command,

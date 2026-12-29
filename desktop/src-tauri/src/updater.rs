@@ -129,7 +129,17 @@ pub async fn install_app_update(
     tokio::fs::create_dir_all(&temp_dir)
         .await
         .map_err(|e| format!("temp dir error: {e}"))?;
-    let dest_path = temp_dir.join(&asset_name);
+    // Best-effort cleanup of stale installers from earlier attempts without failing on locked files.
+    if let Ok(mut rd) = tokio::fs::read_dir(&temp_dir).await {
+        while let Ok(Some(entry)) = rd.next_entry().await {
+            let path = entry.path();
+            if path.is_file() {
+                let _ = tokio::fs::remove_file(&path).await;
+            }
+        }
+    }
+    let unique_name = format!("{}-{asset_name}", std::process::id());
+    let dest_path = temp_dir.join(&unique_name);
 
     let client = wreq::Client::builder()
         .redirect(wreq::redirect::Policy::limited(10))
@@ -263,25 +273,54 @@ pub async fn install_app_update(
 
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+
         emit_progress(&app, "relaunching", 100);
         tokio::time::sleep(std::time::Duration::from_millis(350)).await;
 
+        let pid = std::process::id();
         let exe_path = std::env::current_exe()
             .ok()
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_default();
-        let installer = dest_path.to_string_lossy().to_string();
-        let script = if exe_path.is_empty() {
-            format!("Start-Process -FilePath '{}' -ArgumentList '/S' -Wait", installer.replace('\'', "''"))
+        let installer_esc = dest_path.to_string_lossy().replace('\'', "''");
+        let exe_esc = exe_path.replace('\'', "''");
+
+        // Wait until this process (and any sibling app process) has fully exited before running NSIS /S,
+        // otherwise NSIS fails to overwrite soundcloud-desktop.exe or leaves the installer locked.
+        let relaunch_part = if exe_esc.is_empty() {
+            String::new()
         } else {
             format!(
-                "Start-Process -FilePath '{}' -ArgumentList '/S' -Wait; Start-Process -FilePath '{}'",
-                installer.replace('\'', "''"),
-                exe_path.replace('\'', "''")
+                "if (Test-Path -LiteralPath '{exe_esc}') {{ Start-Process -FilePath '{exe_esc}' }} else {{ \
+                   $cands = @(\"$env:LOCALAPPDATA\\SoundCloud\\soundcloud-desktop.exe\", \"$env:LOCALAPPDATA\\Programs\\SoundCloud\\soundcloud-desktop.exe\"); \
+                   foreach ($c in $cands) {{ if (Test-Path -LiteralPath $c) {{ Start-Process -FilePath $c; break }} }} \
+                 }}; "
             )
         };
+        let script = format!(
+            "Wait-Process -Id {pid} -Timeout 20 -ErrorAction SilentlyContinue; \
+             Get-Process -Name 'soundcloud-desktop' -ErrorAction SilentlyContinue | Where-Object {{ $_.Id -ne {pid} }} | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue; \
+             Start-Sleep -Milliseconds 600; \
+             Start-Process -FilePath '{installer_esc}' -ArgumentList '/S' -Wait; \
+             Start-Sleep -Milliseconds 600; \
+             {relaunch_part}\
+             Remove-Item -LiteralPath '{installer_esc}' -Force -ErrorAction SilentlyContinue"
+        );
         std::process::Command::new("powershell")
-            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                &script,
+            ])
+            .creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
             .spawn()
             .map_err(|e| format!("installer launch failed: {e}"))?;
         app.exit(0);

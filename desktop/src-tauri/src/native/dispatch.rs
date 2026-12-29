@@ -224,6 +224,7 @@ pub async fn dispatch(app: AppHandle, cmd: &str, args: Value) -> Result<Value, S
         )
         .await?),
         "lan_list_peers" => out(lan_sync::lan_list_peers().await?),
+        "lan_fetch_peer_lyrics" => out(lan_sync::lan_fetch_peer_lyrics(a!("urn")).await?),
         "lan_send_command" => out(lan_sync::lan_send_command(
             a!("ip"),
             a!("port"),

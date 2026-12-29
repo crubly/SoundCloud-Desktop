@@ -6,13 +6,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use crate::host::Emitter;
+use crate::host::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::RwLock;
 
 use crate::app::diagnostics::log_native;
-use crate::host::AppHandle;
 
 const DISCOVERY_PORT: u16 = 45871;
 const MULTICAST_ADDR: Ipv4Addr = Ipv4Addr::new(239, 255, 45, 87);
@@ -171,7 +170,7 @@ pub fn init(app: AppHandle) {
         });
         let _ = LAN_STATE.set(Arc::clone(&state));
 
-        // 1. TCP control server for incoming remote commands
+        // 1. TCP control server for incoming remote commands & LAN LRC lyrics sync
         let tcp_state = Arc::clone(&state);
         let tcp_app = app.clone();
         crate::host::spawn(async move {
@@ -182,16 +181,13 @@ pub fn init(app: AppHandle) {
                 let st = Arc::clone(&tcp_state);
                 let ap = tcp_app.clone();
                 crate::host::spawn(async move {
-                    let mut buf = vec![0u8; 64 * 1024];
-                    let Ok(n) = stream.read(&mut buf).await else {
+                    let Some((path, body)) = read_http_post(&mut stream).await else {
+                        let _ = stream
+                            .write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
+                            .await;
                         return;
                     };
-                    if n == 0 {
-                        return;
-                    }
-                    let req = String::from_utf8_lossy(&buf[..n]);
-                    let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
-                    let Ok(payload) = serde_json::from_str::<Value>(body) else {
+                    let Ok(payload) = serde_json::from_str::<Value>(&body) else {
                         let _ = stream
                             .write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")
                             .await;
@@ -208,10 +204,23 @@ pub fn init(app: AppHandle) {
                             .await;
                         return;
                     }
+                    if path.starts_with("/lan/lyrics") {
+                        let urn = payload.get("urn").and_then(|v| v.as_str()).unwrap_or("");
+                        let resp_body = match read_local_lyrics_entry(&ap, urn).await {
+                            Some(entry) => json!({ "found": true, "entry": entry }).to_string(),
+                            None => "{\"found\":false}".to_string(),
+                        };
+                        let resp = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{resp_body}",
+                            resp_body.len()
+                        );
+                        let _ = stream.write_all(resp.as_bytes()).await;
+                        return;
+                    }
                     let _ = ap.emit("lan:command", payload);
                     let _ = stream
                         .write_all(
-                            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n{\"ok\":true}",
+                            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}",
                         )
                         .await;
                 });
@@ -435,4 +444,173 @@ pub async fn lan_send_command(
         .await
         .map_err(|e| format!("Send failed: {e}"))?;
     Ok(())
+}
+
+async fn read_http_post(stream: &mut tokio::net::TcpStream) -> Option<(String, String)> {
+    let mut buf = Vec::with_capacity(4096);
+    let mut tmp = [0u8; 4096];
+    let mut header_end: Option<usize> = None;
+    let mut content_len: usize = 0;
+
+    loop {
+        let n = tokio::time::timeout(Duration::from_secs(2), stream.read(&mut tmp))
+            .await
+            .ok()?
+            .ok()?;
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&tmp[..n]);
+        if buf.len() > 256 * 1024 {
+            return None;
+        }
+        if header_end.is_none()
+            && let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n")
+        {
+            header_end = Some(pos + 4);
+            let head = String::from_utf8_lossy(&buf[..pos]);
+            for line in head.lines() {
+                if let Some((k, v)) = line.split_once(':')
+                    && k.trim().eq_ignore_ascii_case("content-length")
+                {
+                    content_len = v.trim().parse::<usize>().unwrap_or(0);
+                }
+            }
+        }
+        if let Some(end) = header_end
+            && buf.len() >= end + content_len
+        {
+            break;
+        }
+    }
+
+    let end = header_end?;
+    let head = String::from_utf8_lossy(&buf[..end]);
+    let path = head
+        .lines()
+        .next()?
+        .split_whitespace()
+        .nth(1)?
+        .to_string();
+    let body_slice = if content_len > 0 && end + content_len <= buf.len() {
+        &buf[end..end + content_len]
+    } else {
+        &buf[end..]
+    };
+    let body = String::from_utf8_lossy(body_slice).to_string();
+    Some((path, body))
+}
+
+async fn read_local_lyrics_entry(app: &AppHandle, urn: &str) -> Option<Value> {
+    if urn.trim().is_empty() {
+        return None;
+    }
+    let data_dir = app.path().app_data_dir().ok()?;
+    let path = data_dir.join("sc-lyrics-cache.json");
+    let raw = tokio::fs::read_to_string(&path).await.ok()?;
+    let doc: Value = serde_json::from_str(&raw).ok()?;
+    let entry = doc
+        .get("state")?
+        .get("entries")?
+        .get(urn)?
+        .clone();
+    let result = entry.get("result")?;
+    let has_synced = result
+        .get("synced")
+        .and_then(|v| v.as_array())
+        .is_some_and(|arr| !arr.is_empty());
+    let has_plain = result
+        .get("plain")
+        .and_then(|v| v.as_str())
+        .is_some_and(|s| !s.trim().is_empty());
+    let is_custom = entry.get("custom").and_then(|v| v.as_bool()) == Some(true)
+        || result.get("source").and_then(|v| v.as_str()) == Some("custom");
+    if has_synced || (is_custom && has_plain) {
+        Some(entry)
+    } else {
+        None
+    }
+}
+
+async fn query_peer_lyrics(ip: &str, port: u16, account_hash: &str, urn: &str) -> Option<Value> {
+    let body = json!({
+        "accountHash": account_hash,
+        "urn": urn,
+    })
+    .to_string();
+    let mut stream = tokio::time::timeout(
+        Duration::from_millis(1200),
+        tokio::net::TcpStream::connect((ip, port)),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    let req = format!(
+        "POST /lan/lyrics HTTP/1.1\r\nHost: {ip}:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    tokio::time::timeout(Duration::from_millis(1200), stream.write_all(req.as_bytes()))
+        .await
+        .ok()?
+        .ok()?;
+    let mut resp_buf = Vec::with_capacity(8192);
+    let _ = tokio::time::timeout(Duration::from_millis(1500), stream.read_to_end(&mut resp_buf))
+        .await
+        .ok()?;
+    let pos = resp_buf.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let resp_body = &resp_buf[pos + 4..];
+    let parsed: Value = serde_json::from_slice(resp_body).ok()?;
+    if parsed.get("found").and_then(|v| v.as_bool()) == Some(true) {
+        parsed.get("entry").cloned()
+    } else {
+        None
+    }
+}
+
+#[cfg_attr(feature = "shell-tauri", tauri::command)]
+pub async fn lan_fetch_peer_lyrics(urn: String) -> Result<Option<Value>, String> {
+    if urn.trim().is_empty() {
+        return Ok(None);
+    }
+    let Some(state) = LAN_STATE.get() else {
+        return Ok(None);
+    };
+    let my_hash = state.local.read().await.account_hash.clone();
+    if my_hash.is_empty() {
+        return Ok(None);
+    }
+    let matching: Vec<(String, u16)> = {
+        let peers = state.peers.read().await;
+        peers
+            .values()
+            .filter(|p| {
+                p.account_hash == my_hash
+                    && p.last_seen.is_some_and(|t| t.elapsed() < PEER_TTL)
+            })
+            .map(|p| (p.ip.clone(), p.lan_port))
+            .collect()
+    };
+    if matching.is_empty() {
+        return Ok(None);
+    }
+
+    let mut fallback: Option<Value> = None;
+    for (ip, port) in matching {
+        let Some(entry) = query_peer_lyrics(&ip, port, &my_hash, &urn).await else {
+            continue;
+        };
+        let is_custom = entry.get("custom").and_then(|v| v.as_bool()) == Some(true)
+            || entry
+                .get("result")
+                .and_then(|r| r.get("source"))
+                .and_then(|v| v.as_str())
+                == Some("custom");
+        if is_custom {
+            return Ok(Some(entry));
+        }
+        if fallback.is_none() {
+            fallback = Some(entry);
+        }
+    }
+    Ok(fallback)
 }

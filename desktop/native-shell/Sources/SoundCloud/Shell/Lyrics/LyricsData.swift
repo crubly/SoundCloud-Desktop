@@ -248,9 +248,40 @@ enum LyricsAPI {
         return LyricsResult(plain: b.plainText, synced: (synced?.isEmpty ?? true) ? nil : synced, source: LyricsSource(rawValue: b.source ?? "") ?? .none)
     }
 
+    private static func fetchFromLanPeers(_ urn: String) async -> LyricsResult? {
+        guard let entry: PersistedEntry = try? await CoreBridge.shared.call("lan_fetch_peer_lyrics", ["urn": urn]) else {
+            return nil
+        }
+        let isCustom = entry.custom == true || entry.result.source == LyricsSource.custom.rawValue
+        let synced = entry.result.synced?.enumerated().map { i, l in
+            LyricLine(id: i, time: l.time, text: l.text)
+        }
+        let nonEmptySynced = (synced?.isEmpty ?? true) ? nil : synced
+        guard nonEmptySynced != nil || !(entry.result.plain ?? "").isEmpty else { return nil }
+        let res = LyricsResult(
+            plain: entry.result.plain,
+            synced: nonEmptySynced,
+            source: isCustom ? .custom : .cache
+        )
+        custom[urn] = res
+        cache[urn] = res
+        savePersisted(urn, res, isCustom: isCustom)
+        return res
+    }
+
     static func forTrack(_ track: Track) async -> LyricsResult? {
+        if let c = custom[track.urn], c.source == .custom { return c }
+        let persisted = loadPersisted(track.urn)
+        if let persisted, persisted.source == .custom {
+            custom[track.urn] = persisted
+            cache[track.urn] = persisted
+            return persisted
+        }
+        if let fromPeer = await fetchFromLanPeers(track.urn) {
+            return fromPeer
+        }
         if let c = custom[track.urn] ?? cache[track.urn] { return c }
-        if let persisted = loadPersisted(track.urn) {
+        if let persisted {
             cache[track.urn] = persisted
             return persisted
         }
