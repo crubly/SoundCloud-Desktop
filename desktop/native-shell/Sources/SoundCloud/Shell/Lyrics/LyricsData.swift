@@ -4,14 +4,22 @@ import Observation
 // Data for the fullscreen lyrics panel: `lib/lyrics.ts`, `lib/lyrics-timeline.ts`,
 // `stores/lyrics.ts`, `useTrackComments`.
 
+struct LyricSpan: Codable, Equatable {
+    let start: Double
+    let end: Double
+    let text: String
+}
+
 struct LyricLine: Identifiable, Equatable {
     let id: Int
     let time: Double
     let text: String
     /// `♪♪♪` instrumental-break marker.
     var pause = false
-    /// Karaoke span end (next real verse start).
+    /// Karaoke span end (next real verse start or explicit stop tag).
     var end: Double?
+    /// Optional Enhanced LRC (`<mm:ss.xx>`) syllable/word timing spans.
+    var spans: [LyricSpan]? = nil
 }
 
 enum LyricsSource: String {
@@ -76,6 +84,7 @@ enum LyricsAPI {
         var time: Double
         var text: String
         var end: Double?
+        var spans: [LyricSpan]?
     }
 
     private struct PersistedResult: Codable {
@@ -92,7 +101,8 @@ enum LyricsAPI {
     }
 
     /// `parseLRC` — supports `[m:ss.xx]`, `[mm:ss.xxx]`, `[mm:ss:xx]`, `[mm:ss]`,
-    /// multiple timestamps per line, `[offset:ms]`, CRLF, UTF-8 BOM, and strips `<mm:ss.xx>` inline tags.
+    /// multiple timestamps per line, `[offset:ms]`, CRLF, UTF-8 BOM, empty stop-timestamps,
+    /// and Enhanced LRC syllable/word tags (`<mm:ss.xx>`).
     static func parse(_ lrc: String) -> [LyricLine] {
         let cleaned = lrc
             .replacingOccurrences(of: "\u{FEFF}", with: "")
@@ -100,10 +110,22 @@ enum LyricsAPI {
             .replacingOccurrences(of: "\r", with: "\n")
         let offsetRe = try! NSRegularExpression(pattern: #"^\[offset:\s*([+-]?\d+)\s*\]$"#, options: [.caseInsensitive])
         let tsRe = try! NSRegularExpression(pattern: #"\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]"#)
-        let wordTagRe = try! NSRegularExpression(pattern: #"<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>"#)
+        let wordTagRe = try! NSRegularExpression(pattern: #"<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>"#)
+
+        func parseTime(_ ns: NSString, _ m: NSTextCheckingResult) -> Double {
+            let mm = Double(ns.substring(with: m.range(at: 1))) ?? 0
+            let ss = Double(ns.substring(with: m.range(at: 2))) ?? 0
+            var fracSec: Double = 0
+            if m.range(at: 3).location != NSNotFound {
+                var frac = ns.substring(with: m.range(at: 3))
+                while frac.count < 3 { frac += "0" }
+                fracSec = (Double(frac) ?? 0) / 1000.0
+            }
+            return mm * 60 + ss + fracSec
+        }
 
         var offsetSec: Double = 0
-        var entries: [(time: Double, text: String, order: Int)] = []
+        var entries: [(time: Double, text: String, end: Double?, spans: [LyricSpan]?, order: Int)] = []
         var order = 0
 
         for raw in cleaned.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -126,29 +148,63 @@ enum LyricsAPI {
             var cursor = 0
             for m in matches {
                 if m.range.location != cursor { break }
-                let mm = Double(ns.substring(with: m.range(at: 1))) ?? 0
-                let ss = Double(ns.substring(with: m.range(at: 2))) ?? 0
-                var fracSec: Double = 0
-                if m.range(at: 3).location != NSNotFound {
-                    var frac = ns.substring(with: m.range(at: 3))
-                    while frac.count < 3 { frac += "0" }
-                    fracSec = (Double(frac) ?? 0) / 1000.0
-                }
-                times.append(mm * 60 + ss + fracSec)
+                times.append(parseTime(ns, m))
                 cursor = m.range.location + m.range.length
             }
             guard !times.isEmpty else { continue }
 
             let rawText = ns.substring(from: cursor)
-            let stripped = wordTagRe.stringByReplacingMatches(
-                in: rawText,
-                range: NSRange(location: 0, length: (rawText as NSString).length),
-                withTemplate: ""
-            ).trimmingCharacters(in: .whitespaces)
+            let rawNs = rawText as NSString
+            let wordMatches = wordTagRe.matches(in: rawText, range: NSRange(location: 0, length: rawNs.length))
 
-            for t in times {
-                entries.append((time: max(0, t - offsetSec), text: stripped, order: order))
-                order += 1
+            if !wordMatches.isEmpty {
+                // Parse Enhanced LRC `<mm:ss.xx>` syllable/word spans.
+                var parsedSpans: [(start: Double, end: Double?, text: String)] = []
+                var pos = 0
+                var currentStart = max(0, times[0] - offsetSec)
+                var trailingEnd: Double? = nil
+
+                for wm in wordMatches {
+                    let tagTime = max(0, parseTime(rawNs, wm) - offsetSec)
+                    if wm.range.location > pos {
+                        let seg = rawNs.substring(with: NSRange(location: pos, length: wm.range.location - pos))
+                        if !seg.isEmpty {
+                            parsedSpans.append((start: currentStart, end: max(currentStart, tagTime), text: seg))
+                        }
+                    }
+                    currentStart = tagTime
+                    trailingEnd = tagTime
+                    pos = wm.range.location + wm.range.length
+                }
+                if pos < rawNs.length {
+                    let tail = rawNs.substring(from: pos)
+                    if !tail.trimmingCharacters(in: .whitespaces).isEmpty {
+                        parsedSpans.append((start: currentStart, end: nil, text: tail))
+                        trailingEnd = nil
+                    }
+                }
+                // Trim leading/trailing whitespace spans and build full text.
+                let joined = parsedSpans.map(\.text).joined().trimmingCharacters(in: .whitespaces)
+                let finalSpans: [LyricSpan] = parsedSpans.map { s in
+                    LyricSpan(start: s.start, end: s.end ?? (s.start + 0.35), text: s.text)
+                }
+                let baseTime = max(0, times[0] - offsetSec)
+                for t in times {
+                    let adjTime = max(0, t - offsetSec)
+                    let delta = adjTime - baseTime
+                    let shiftedSpans: [LyricSpan]? = finalSpans.isEmpty ? nil : finalSpans.map { s in
+                        LyricSpan(start: max(0, s.start + delta), end: max(0, s.end + delta), text: s.text)
+                    }
+                    let shiftedEnd = trailingEnd.map { max(adjTime, $0 + delta) }
+                    entries.append((time: adjTime, text: joined, end: shiftedEnd, spans: shiftedSpans, order: order))
+                    order += 1
+                }
+            } else {
+                let stripped = rawText.trimmingCharacters(in: .whitespaces)
+                for t in times {
+                    entries.append((time: max(0, t - offsetSec), text: stripped, end: nil, spans: nil, order: order))
+                    order += 1
+                }
             }
         }
 
@@ -163,7 +219,7 @@ enum LyricsAPI {
                 }
                 continue
             }
-            out.append(LyricLine(id: out.count, time: e.time, text: e.text))
+            out.append(LyricLine(id: out.count, time: e.time, text: e.text, pause: false, end: e.end, spans: e.spans))
         }
         return out
     }
@@ -178,7 +234,7 @@ enum LyricsAPI {
             return nil
         }
         let synced = entry.result.synced?.enumerated().map { i, l in
-            LyricLine(id: i, time: l.time, text: l.text, end: l.end)
+            LyricLine(id: i, time: l.time, text: l.text, end: l.end, spans: l.spans)
         }
         let nonEmptySynced = (synced?.isEmpty ?? true) ? nil : synced
         guard nonEmptySynced != nil || !(entry.result.plain ?? "").isEmpty else { return nil }
@@ -193,7 +249,7 @@ enum LyricsAPI {
         var entries = persistFile.decode("entries", as: [String: PersistedEntry].self) ?? [:]
         let persisted = PersistedResult(
             plain: result.plain,
-            synced: result.synced?.map { PersistedLine(time: $0.time, text: $0.text, end: $0.end) },
+            synced: result.synced?.map { PersistedLine(time: $0.time, text: $0.text, end: $0.end, spans: $0.spans) },
             source: isCustom ? LyricsSource.custom.rawValue : result.source.rawValue,
             language: nil
         )
@@ -227,36 +283,36 @@ enum LyricsAPI {
         return res
     }
 
-    /// `buildDisplayLines` — respects empty LRC stop-timestamps (`line.end`),
-    /// estimates natural line duration before instrumental breaks (1.0–2.6s),
-    /// and inserts ♪♪♪ right after the line finishes.
+    /// `buildDisplayLines` — respects explicit `line.end` (Enhanced LRC / empty stop tags),
+    /// only inserts ♪♪♪ for real instrumental breaks (≥ 6.5s gap or ≥ 3.5s after explicit end),
+    /// and preserves Enhanced LRC `spans`.
     static func displayLines(_ lines: [LyricLine]) -> [LyricLine] {
         guard !lines.isEmpty else { return [] }
-        let pauseGapThreshold = 4.0
-        let minPauseShow = 2.0
-        let minEst = 1.0
-        let maxEst = 2.6
+        let pauseGapThreshold = 6.5
+        let minPauseShow = 3.5
+        let minEst = 2.0
+        let maxEst = 4.8
 
         var rates: [Double] = []
         if lines.count > 1 {
             for i in 0..<(lines.count - 1) {
                 let gap = (lines[i].end ?? lines[i + 1].time) - lines[i].time
                 let len = lines[i].text.trimmingCharacters(in: .whitespaces).count
-                if len >= 4 && gap >= 0.6 && gap <= 4.5 {
+                if len >= 4 && gap >= 0.8 && gap <= 6.0 {
                     rates.append(gap / Double(len))
                 }
             }
         }
         let secPerChar: Double
         if rates.isEmpty {
-            secPerChar = 0.065
+            secPerChar = 0.085
         } else {
             rates.sort()
-            secPerChar = min(0.12, max(0.03, rates[rates.count / 2]))
+            secPerChar = min(0.16, max(0.04, rates[rates.count / 2]))
         }
 
         var out: [LyricLine] = []
-        if lines[0].time >= pauseGapThreshold {
+        if lines[0].time >= 4.5 {
             out.append(LyricLine(id: 0, time: 0.05, text: "♪♪♪", pause: true))
         }
 
@@ -275,14 +331,14 @@ enum LyricsAPI {
                 lineEnd = cur.time + estDur
             }
 
-            out.append(LyricLine(id: 0, time: cur.time, text: cur.text, pause: false, end: lineEnd))
+            out.append(LyricLine(id: 0, time: cur.time, text: cur.text, pause: false, end: lineEnd, spans: cur.spans))
 
             if let next, next.time - lineEnd >= minPauseShow {
                 out.append(LyricLine(id: 0, time: lineEnd, text: "♪♪♪", pause: true))
             }
         }
 
-        return out.enumerated().map { i, l in LyricLine(id: i, time: l.time, text: l.text, pause: l.pause, end: l.end) }
+        return out.enumerated().map { i, l in LyricLine(id: i, time: l.time, text: l.text, pause: l.pause, end: l.end, spans: l.spans) }
     }
 
     private static func result(_ b: Backend?) -> LyricsResult? {
@@ -297,7 +353,7 @@ enum LyricsAPI {
         }
         let isCustom = entry.custom == true || entry.result.source == LyricsSource.custom.rawValue
         let synced = entry.result.synced?.enumerated().map { i, l in
-            LyricLine(id: i, time: l.time, text: l.text, end: l.end)
+            LyricLine(id: i, time: l.time, text: l.text, end: l.end, spans: l.spans)
         }
         let nonEmptySynced = (synced?.isEmpty ?? true) ? nil : synced
         guard nonEmptySynced != nil || !(entry.result.plain ?? "").isEmpty else { return nil }

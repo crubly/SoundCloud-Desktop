@@ -14,11 +14,19 @@ export type LyricsSource =
   | 'cache'
   | 'custom';
 
+export interface LyricSpan {
+  start: number;
+  end: number;
+  text: string;
+}
+
 export interface LyricLine {
   time: number;
   text: string;
-  /** Optional explicit end time (e.g. from an empty `[mm:ss.xx]` stop-marker in LRC). */
+  /** Optional explicit end time (e.g. from Enhanced LRC or empty `[mm:ss.xx]` stop-marker). */
   end?: number;
+  /** Optional Enhanced LRC (`<mm:ss.xx>`) syllable/word timing spans. */
+  spans?: LyricSpan[];
 }
 
 export interface LyricsResult {
@@ -38,12 +46,22 @@ interface BackendLyricsResponse {
 }
 
 /** Parse LRC format: supports [m:ss.xx], [mm:ss.xxx], [mm:ss:xx], [mm:ss],
- *  multiple timestamps per line, [offset:ms], CRLF, UTF-8 BOM, and strips <mm:ss.xx> inline tags. */
+ *  multiple timestamps per line, [offset:ms], CRLF, UTF-8 BOM, empty stop-timestamps,
+ *  and Enhanced LRC `<mm:ss.xx>` syllable/word spans. */
 export function parseLRC(lrc: string): LyricLine[] {
   const cleaned = lrc.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-  const entries: { time: number; text: string; order: number }[] = [];
+  const entries: {
+    time: number;
+    text: string;
+    end?: number;
+    spans?: LyricSpan[];
+    order: number;
+  }[] = [];
   let offsetSec = 0;
   let order = 0;
+
+  const parseTagTime = (mm: string, ss: string, frac?: string) =>
+    Number(mm) * 60 + Number(ss) + (frac ? Number(frac.padEnd(3, '0')) / 1000 : 0);
 
   for (const raw of cleaned.split('\n')) {
     const line = raw.trim();
@@ -60,16 +78,75 @@ export function parseLRC(lrc: string): LyricLine[] {
     while (true) {
       const m = rest.match(/^\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/);
       if (!m) break;
-      const frac = m[3] ? Number(m[3].padEnd(3, '0')) / 1000 : 0;
-      times.push(Number(m[1]) * 60 + Number(m[2]) + frac);
+      times.push(parseTagTime(m[1], m[2], m[3]));
       rest = rest.slice(m[0].length);
     }
     if (times.length === 0) continue;
 
-    const text = rest.replace(/<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/g, '').trim();
+    const wordTagRe = /<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>/g;
+    const wordMatches = Array.from(rest.matchAll(wordTagRe));
 
-    for (const t of times) {
-      entries.push({ time: Math.max(0, t - offsetSec), text, order: order++ });
+    if (wordMatches.length > 0) {
+      const parsedSpans: { start: number; end?: number; text: string }[] = [];
+      let pos = 0;
+      let currentStart = Math.max(0, times[0] - offsetSec);
+      let trailingEnd: number | undefined;
+
+      for (const wm of wordMatches) {
+        const idx = wm.index ?? 0;
+        const tagTime = Math.max(0, parseTagTime(wm[1], wm[2], wm[3]) - offsetSec);
+        if (idx > pos) {
+          const seg = rest.slice(pos, idx);
+          if (seg) {
+            parsedSpans.push({ start: currentStart, end: Math.max(currentStart, tagTime), text: seg });
+          }
+        }
+        currentStart = tagTime;
+        trailingEnd = tagTime;
+        pos = idx + wm[0].length;
+      }
+      if (pos < rest.length) {
+        const tail = rest.slice(pos);
+        if (tail.trim()) {
+          parsedSpans.push({ start: currentStart, end: undefined, text: tail });
+          trailingEnd = undefined;
+        }
+      }
+
+      const joined = parsedSpans
+        .map((s) => s.text)
+        .join('')
+        .trim();
+      const finalSpans: LyricSpan[] = parsedSpans.map((s) => ({
+        start: s.start,
+        end: s.end ?? s.start + 0.35,
+        text: s.text,
+      }));
+      const baseTime = Math.max(0, times[0] - offsetSec);
+
+      for (const t of times) {
+        const adjTime = Math.max(0, t - offsetSec);
+        const delta = adjTime - baseTime;
+        entries.push({
+          time: adjTime,
+          text: joined,
+          end: trailingEnd != null ? Math.max(adjTime, trailingEnd + delta) : undefined,
+          spans:
+            finalSpans.length > 0
+              ? finalSpans.map((s) => ({
+                  start: Math.max(0, s.start + delta),
+                  end: Math.max(0, s.end + delta),
+                  text: s.text,
+                }))
+              : undefined,
+          order: order++,
+        });
+      }
+    } else {
+      const text = rest.trim();
+      for (const t of times) {
+        entries.push({ time: Math.max(0, t - offsetSec), text, order: order++ });
+      }
     }
   }
 
@@ -83,7 +160,12 @@ export function parseLRC(lrc: string): LyricLine[] {
       }
       continue;
     }
-    out.push({ time: e.time, text: e.text });
+    out.push({
+      time: e.time,
+      text: e.text,
+      ...(e.end != null ? { end: e.end } : {}),
+      ...(e.spans ? { spans: e.spans } : {}),
+    });
   }
   return out;
 }

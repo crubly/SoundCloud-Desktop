@@ -114,24 +114,52 @@ export const SyncedLyrics = React.memo(({ lines }: { lines: LyricLine[] }) => {
     const SOFT_LEAD = 0.6;
     const SOFT_TAIL = 1.4;
 
-    const writeLineProgress = (i: number, p: number) => {
+    const writeLineProgress = (i: number, p: number, timeSecs?: number) => {
       const el = lineElsRef.current[i];
       if (!el) return;
       const value = clamp01(p);
+      const line = linesRef.current[i];
 
       const chars = lineCharElsRef.current[i];
       if (!reducedMotion.matches && chars && chars.length > 0) {
-        const total = chars.length;
-        const head = value * total;
-        for (let c = 0; c < total; c++) {
-          const local = clamp01((head - c + SOFT_LEAD) / SOFT_TAIL);
-          // smoothstep
-          const eased = local * local * (3 - 2 * local);
-          chars[c].style.setProperty('--char-progress', eased.toFixed(4));
+        if (line?.spans && line.spans.length > 0 && timeSecs !== undefined) {
+          let ci = 0;
+          for (const span of line.spans) {
+            const spanChars = Array.from(span.text).filter(isAnimatedChar);
+            const animCount = spanChars.length;
+            if (animCount === 0) continue;
+            let sp: number;
+            if (timeSecs <= span.start) sp = 0;
+            else if (timeSecs >= span.end) sp = 1;
+            else sp = (timeSecs - span.start) / Math.max(0.01, span.end - span.start);
+
+            for (let j = 0; j < animCount && ci < chars.length; j++, ci++) {
+              let eased: number;
+              if (sp <= 0) eased = 0;
+              else if (sp >= 1) eased = 1;
+              else {
+                const local = clamp01(sp * animCount - j);
+                eased = local * local * (3 - 2 * local);
+              }
+              chars[ci].style.setProperty('--char-progress', eased.toFixed(4));
+            }
+          }
+          while (ci < chars.length) {
+            chars[ci].style.setProperty('--char-progress', value >= 1 ? '1' : '0');
+            ci++;
+          }
+        } else {
+          const total = chars.length;
+          const head = value * total;
+          for (let c = 0; c < total; c++) {
+            const local = clamp01((head - c + SOFT_LEAD) / SOFT_TAIL);
+            // smoothstep
+            const eased = local * local * (3 - 2 * local);
+            chars[c].style.setProperty('--char-progress', eased.toFixed(4));
+          }
         }
       }
 
-      const line = linesRef.current[i];
       const bar = pauseBarsRef.current[i];
       if (bar && line.pause) {
         bar.style.width = `${(value * 100).toFixed(2)}%`;
@@ -215,18 +243,16 @@ export const SyncedLyrics = React.memo(({ lines }: { lines: LyricLine[] }) => {
       const driveLine = (li: number) => {
         const line = linesRef.current[li];
         if (!line) return;
+        const nowTime = getCurrentTime();
         const next = linesRef.current[li + 1];
-        // Karaoke span is the gap to the NEXT VERSE (line.end, markers skipped):
-        // the verse preceding an instrumental break fills across the whole break
-        // and completes exactly when the next verse starts — never "in 0.5s".
         const dur = Math.max(0.4, (line.end ?? next?.time ?? line.time + 2.6) - line.time);
-        const target = clamp01((getCurrentTime() - line.time) / dur);
+        const target = clamp01((nowTime - line.time) / dur);
         const prev = lineProgress[li] ?? 0;
         const diff = target - prev;
         const smoothed =
           diff < 0 ? target : prev + diff * (diff > 0.18 || target > 0.92 ? 0.7 : 0.32);
         lineProgress[li] = smoothed;
-        writeLineProgress(li, smoothed);
+        writeLineProgress(li, smoothed, line.spans?.length ? nowTime : undefined);
       };
 
       driveLine(idx);

@@ -504,15 +504,15 @@ private struct LyricsLineView: View {
             TimelineView(.animation(minimumInterval: 1 / 30, paused: !player.isPlaying)) { ctx in
                 let t = karaoke.now(ctx.date, playing: player.isPlaying, rate: player.playbackRate)
                 let p = karaoke.drive(line, next: next, time: t)
-                lineBody(progress: p, chars: perChar)
+                lineBody(progress: p, time: t, chars: perChar)
             }
         } else {
-            lineBody(progress: progress, chars: false)
+            lineBody(progress: progress, time: nil, chars: false)
         }
     }
 
     @ViewBuilder
-    private func lineBody(progress: Double, chars: Bool) -> some View {
+    private func lineBody(progress: Double, time: Double?, chars: Bool) -> some View {
         if line.pause {
             HStack(spacing: 10) {
                 Icon("Music", size: 16)
@@ -527,9 +527,9 @@ private struct LyricsLineView: View {
             .padding(.vertical, (fontSize * 1.25 - 16) / 2)
             .contentShape(Rectangle())
         } else if chars && animating {
-            let shown = sweep(progress, glow: false)
+            let shown = sweep(progress, time: time, glow: false)
             shown
-                .background(sweep(progress, glow: true).blur(radius: 11).allowsHitTesting(false))
+                .background(sweep(progress, time: time, glow: true).blur(radius: 11).allowsHitTesting(false))
                 .contentShape(Rectangle())
         } else {
             styled(Text(line.text))
@@ -546,8 +546,50 @@ private struct LyricsLineView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Per-char "head" sweep: each glyph's local progress is `head - i`, smoothstepped.
-    private func sweep(_ value: Double, glow: Bool) -> some View {
+    /// Per-char karaoke sweep: uses exact Enhanced LRC `<mm:ss.xx>` spans when present
+    /// (zero bleed during pauses between words), otherwise smooth per-char sweep across the line.
+    private func sweep(_ value: Double, time: Double?, glow: Bool) -> some View {
+        if let spans = line.spans, !spans.isEmpty, let t = time {
+            var text = Text("")
+            var pendingWS = ""
+            for span in spans {
+                let animCount = span.text.filter { !$0.isWhitespace }.count
+                let sp: Double
+                if t <= span.start {
+                    sp = 0
+                } else if t >= span.end {
+                    sp = 1
+                } else {
+                    sp = (t - span.start) / max(0.01, span.end - span.start)
+                }
+                var j = 0
+                for ch in span.text {
+                    if ch.isWhitespace {
+                        pendingWS.append(ch)
+                        continue
+                    }
+                    if !pendingWS.isEmpty {
+                        text = text + Text(pendingWS)
+                        pendingWS = ""
+                    }
+                    let e: Double
+                    if sp <= 0 {
+                        e = 0
+                    } else if sp >= 1 {
+                        e = 1
+                    } else {
+                        let local = min(1, max(0, sp * Double(max(1, animCount)) - Double(j)))
+                        e = local * local * (3 - 2 * local)
+                    }
+                    let c: Color = glow ? Theme.white(0.28 * e) : Theme.white(0.42 + 0.58 * e)
+                    text = text + Text(String(ch)).foregroundColor(c)
+                    j += 1
+                }
+            }
+            if !pendingWS.isEmpty { text = text + Text(pendingWS) }
+            return styled(text)
+        }
+
         let animatedCount = line.text.filter { !$0.isWhitespace }.count
         let head = value * Double(animatedCount)
         var text = Text("")

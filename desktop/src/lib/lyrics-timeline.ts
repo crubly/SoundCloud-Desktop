@@ -1,10 +1,10 @@
 import type { LyricLine } from './lyrics';
 
 export const PAUSE_MARKER = '♪♪♪';
-const PAUSE_GAP_THRESHOLD = 4.0; // seconds between consecutive lyric starts
-const MIN_PAUSE_SHOW = 2.0; // minimum remaining instrumental break to show ♪♪♪
-const MIN_LINE_EST = 1.0;
-const MAX_LINE_EST = 2.6;
+const PAUSE_GAP_THRESHOLD = 6.5; // seconds between consecutive lyric starts
+const MIN_PAUSE_SHOW = 3.5; // minimum remaining instrumental break to show ♪♪♪
+const MIN_LINE_EST = 2.0;
+const MAX_LINE_EST = 4.8;
 
 export type DisplayLine = LyricLine & { pause?: boolean; duration?: number; end?: number };
 
@@ -13,14 +13,14 @@ function estimateSecPerChar(lines: LyricLine[]): number {
   for (let i = 0; i < lines.length - 1; i++) {
     const gap = (lines[i].end ?? lines[i + 1].time) - lines[i].time;
     const len = lines[i].text.trim().length;
-    if (len >= 4 && gap >= 0.6 && gap <= 4.5) {
+    if (len >= 4 && gap >= 0.8 && gap <= 6.0) {
       rates.push(gap / len);
     }
   }
-  if (rates.length === 0) return 0.065;
+  if (rates.length === 0) return 0.085;
   rates.sort((a, b) => a - b);
   const median = rates[Math.floor(rates.length / 2)];
-  return Math.min(0.12, Math.max(0.03, median));
+  return Math.min(0.16, Math.max(0.04, median));
 }
 
 export function buildDisplayLines(lines: LyricLine[]): DisplayLine[] {
@@ -28,7 +28,7 @@ export function buildDisplayLines(lines: LyricLine[]): DisplayLine[] {
   const secPerChar = estimateSecPerChar(lines);
   const out: DisplayLine[] = [];
 
-  if (lines[0].time >= PAUSE_GAP_THRESHOLD) {
+  if (lines[0].time >= 4.5) {
     out.push({
       time: 0.05,
       text: PAUSE_MARKER,
