@@ -82,7 +82,7 @@ final class SpatialAudioOutput: @unchecked Sendable {
             }
         }
         flushObserver = NotificationCenter.default.addObserver(
-            forName: AVSampleBufferAudioRenderer.wasFlushedAutomaticallyNotification,
+            forName: .AVSampleBufferAudioRendererWasFlushedAutomatically,
             object: renderer,
             queue: nil
         ) { [weak self] _ in
