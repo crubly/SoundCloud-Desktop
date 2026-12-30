@@ -5,7 +5,7 @@ import WebKit
 /// SoundCloud's own JS for DataDome-protected mutations) and the interactive
 /// SoundCloud sign-in window.
 @MainActor
-final class WebviewHost: NSObject, WKNavigationDelegate, WKUIDelegate {
+final class WebviewHost: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
     static let shared = WebviewHost()
 
     private struct Entry {
@@ -14,7 +14,13 @@ final class WebviewHost: NSObject, WKNavigationDelegate, WKUIDelegate {
         var titleObservation: NSKeyValueObservation?
     }
 
+    private struct PopupEntry {
+        let webView: WKWebView
+        let window: NSWindow
+    }
+
     private var entries: [String: Entry] = [:]
+    private var popups: [ObjectIdentifier: PopupEntry] = [:]
     private var loginPoll: Timer?
 
     func install() {
@@ -62,6 +68,7 @@ final class WebviewHost: NSObject, WKNavigationDelegate, WKUIDelegate {
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: height), configuration: config)
         web.autoresizingMask = [.width, .height]
         web.customUserAgent = opts["userAgent"] as? String
@@ -116,6 +123,18 @@ final class WebviewHost: NSObject, WKNavigationDelegate, WKUIDelegate {
         if label == Self.loginLabel {
             loginPoll?.invalidate()
             loginPoll = nil
+            closeAllPopups()
+        }
+    }
+
+    private func closeAllPopups() {
+        let all = Array(popups.values)
+        popups.removeAll()
+        for p in all {
+            p.webView.stopLoading()
+            p.window.delegate = nil
+            p.window.orderOut(nil)
+            p.window.close()
         }
     }
 
@@ -130,7 +149,8 @@ final class WebviewHost: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
-    // Popups (Google / Apple sign-in) open inside the same webview.
+    // Popups (Google / Apple / OAuth sign-in) open in a real child WKWebView window
+    // with the exact WKWebViewConfiguration so `window.opener` and `postMessage` work.
     nonisolated func webView(
         _ webView: WKWebView,
         createWebViewWith configuration: WKWebViewConfiguration,
@@ -138,12 +158,56 @@ final class WebviewHost: NSObject, WKNavigationDelegate, WKUIDelegate {
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         MainActor.assumeIsolated {
-            if navigationAction.targetFrame == nil, let url = navigationAction.request.url,
-               ["https", "http"].contains(url.scheme ?? "") {
-                webView.load(URLRequest(url: url))
+            let width = max(460.0, windowFeatures.width?.doubleValue ?? 560.0)
+            let height = max(560.0, windowFeatures.height?.doubleValue ?? 700.0)
+
+            configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
+            let popup = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: height), configuration: configuration)
+            popup.autoresizingMask = [.width, .height]
+            popup.customUserAgent = webView.customUserAgent
+            popup.navigationDelegate = self
+            popup.uiDelegate = self
+
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                backing: .buffered,
+                defer: false
+            )
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.title = L("auth.signInSoundCloud")
+            window.minSize = NSSize(width: 420, height: 500)
+            window.contentView = popup
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeFirstResponder(popup)
+
+            popups[ObjectIdentifier(popup)] = PopupEntry(webView: popup, window: window)
+            return popup
+        }
+    }
+
+    nonisolated func webViewDidClose(_ webView: WKWebView) {
+        MainActor.assumeIsolated {
+            let key = ObjectIdentifier(webView)
+            guard let entry = popups.removeValue(forKey: key) else { return }
+            entry.webView.stopLoading()
+            entry.window.delegate = nil
+            entry.window.orderOut(nil)
+            entry.window.close()
+        }
+    }
+
+    nonisolated func windowWillClose(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            guard let win = notification.object as? NSWindow else { return }
+            if let pair = popups.first(where: { $0.value.window === win }) {
+                popups.removeValue(forKey: pair.key)
+                pair.value.webView.stopLoading()
             }
         }
-        return nil
     }
 
     // MARK: Sign-in window
