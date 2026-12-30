@@ -5,7 +5,7 @@ mod device;
 mod engine;
 mod eq;
 mod media_controls;
-mod state;
+pub(crate) mod state;
 mod tick;
 mod timing;
 mod types;

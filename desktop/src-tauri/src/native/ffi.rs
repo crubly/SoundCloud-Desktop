@@ -166,3 +166,34 @@ pub unsafe extern "C" fn sc_core_webview_event(
         }
     }
 }
+
+#[cfg(target_os = "macos")]
+pub fn emit_audio_event(event: &str, json: &str) {
+    if let Some(core) = CORE.get() {
+        let e = cstring(event);
+        let j = cstring(json);
+        (core.callbacks.on_event)(core.callbacks.ctx, e.as_ptr(), j.as_ptr());
+    }
+}
+
+/// Pull interleaved stereo 48kHz f32 PCM from the Rust mixer (macOS spatial audio).
+/// Returns true if any non-silent audio was produced.
+///
+/// # Safety
+/// `out` must be a valid writable buffer of at least `sample_count` `f32` elements.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sc_audio_pull_pcm(out: *mut f32, sample_count: u32) -> bool {
+    if out.is_null() || sample_count == 0 {
+        return false;
+    }
+    let slice = unsafe { std::slice::from_raw_parts_mut(out, sample_count as usize) };
+    #[cfg(target_os = "macos")]
+    {
+        crate::audio::state::pull_macos_pcm(slice)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        slice.fill(0.0);
+        false
+    }
+}

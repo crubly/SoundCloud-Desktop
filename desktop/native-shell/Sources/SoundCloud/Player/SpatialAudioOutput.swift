@@ -1,0 +1,178 @@
+import AVFoundation
+import CoreAudio
+import CoreMedia
+import CScCore
+import Foundation
+
+/// Pulls interleaved 48 kHz stereo f32 PCM from the Rust `rodio::mixer` and
+/// feeds it into `AVSampleBufferAudioRenderer` + `AVSampleBufferRenderSynchronizer`.
+/// Routing through AVFoundation with an explicit stereo `AudioChannelLayout` and
+/// `allowedAudioSpatializationFormats = .monoAndStereo` enables macOS Spatial Audio
+/// ("Spatialize Stereo" & head tracking) for AirPods / Beats in Control Center.
+final class SpatialAudioOutput: @unchecked Sendable {
+    static let shared = SpatialAudioOutput()
+
+    private let sampleRate: Int32 = 48_000
+    private let channels: UInt32 = 2
+    private let framesPerBuffer: Int = 1024
+    private let samplesPerBuffer: Int = 2048
+    private let idleBuffersBeforePause: Int = 96
+
+    private let queue = DispatchQueue(label: "com.soundcloud.spatial-audio", qos: .userInteractive)
+    private let renderer = AVSampleBufferAudioRenderer()
+    private let synchronizer = AVSampleBufferRenderSynchronizer()
+    private let formatDescription: CMAudioFormatDescription
+
+    private var running = false
+    private var silentCount = 0
+    private var sampleTime: Int64 = 0
+    private var wakeSub: CoreBridge.Subscription?
+    private var deviceSub: CoreBridge.Subscription?
+    private var flushObserver: NSObjectProtocol?
+
+    private init() {
+        var asbd = AudioStreamBasicDescription(
+            mSampleRate: Double(sampleRate),
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: 8,
+            mFramesPerPacket: 1,
+            mBytesPerFrame: 8,
+            mChannelsPerFrame: channels,
+            mBitsPerChannel: 32,
+            mReserved: 0
+        )
+        var layout = AudioChannelLayout(
+            mChannelLayoutTag: kAudioChannelLayoutTag_Stereo,
+            mChannelBitmap: AudioChannelBitmap(rawValue: 0),
+            mNumberChannelDescriptions: 0,
+            mChannelDescriptions: AudioChannelDescription()
+        )
+        var desc: CMAudioFormatDescription?
+        let status = CMAudioFormatDescriptionCreate(
+            allocator: kCFAllocatorDefault,
+            asbd: &asbd,
+            layoutSize: MemoryLayout<AudioChannelLayout>.size,
+            layout: &layout,
+            magicCookieSize: 0,
+            magicCookie: nil,
+            extensions: nil,
+            formatDescriptionOut: &desc
+        )
+        precondition(status == noErr && desc != nil, "Failed to create CMAudioFormatDescription: \(status)")
+        self.formatDescription = desc!
+
+        renderer.allowedAudioSpatializationFormats = .monoAndStereo
+        synchronizer.addRenderer(renderer)
+    }
+
+    func start() {
+        wakeSub = CoreBridge.shared.on("audio:wake") { [weak self] _ in
+            self?.wake()
+        }
+        deviceSub = CoreBridge.shared.on("audio:output_device") { [weak self] data in
+            let raw = (try? JSONDecoder().decode(String?.self, from: data)) ?? nil
+            let uid = raw.flatMap { s -> String? in
+                let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty { return nil }
+                return trimmed.hasPrefix("CoreAudio:") ? String(trimmed.dropFirst("CoreAudio:".count)) : trimmed
+            }
+            self?.queue.async {
+                self?.renderer.audioOutputDeviceUniqueID = uid
+            }
+        }
+        flushObserver = NotificationCenter.default.addObserver(
+            forName: AVSampleBufferAudioRenderer.wasFlushedAutomaticallyNotification,
+            object: renderer,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.queue.async {
+                self.sampleTime = 0
+                self.synchronizer.setRate(self.running ? 1.0 : 0.0, time: .zero)
+                if self.running {
+                    self.renderer.requestMediaDataWhenReady(on: self.queue) { [weak self] in
+                        self?.feed()
+                    }
+                }
+            }
+        }
+        wake()
+    }
+
+    func wake() {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.silentCount = 0
+            if self.running { return }
+            self.running = true
+            self.sampleTime = 0
+            self.renderer.flush()
+            self.synchronizer.setRate(1.0, time: .zero)
+            self.renderer.requestMediaDataWhenReady(on: self.queue) { [weak self] in
+                self?.feed()
+            }
+        }
+    }
+
+    private func feed() {
+        while running && renderer.isReadyForMoreMediaData {
+            let byteCount = samplesPerBuffer * MemoryLayout<Float>.size
+            var blockBuf: CMBlockBuffer?
+            let blockStatus = CMBlockBufferCreateWithMemoryBlock(
+                allocator: kCFAllocatorDefault,
+                memoryBlock: nil,
+                blockLength: byteCount,
+                blockAllocator: kCFAllocatorDefault,
+                customBlockSource: nil,
+                offsetToData: 0,
+                dataLength: byteCount,
+                flags: 0,
+                blockBufferOut: &blockBuf
+            )
+            guard blockStatus == noErr, let block = blockBuf else { break }
+
+            let assureStatus = CMBlockBufferAssureBlockMemory(block)
+            guard assureStatus == noErr else { break }
+
+            var rawPtr: UnsafeMutablePointer<CChar>?
+            let ptrStatus = CMBlockBufferGetDataPointer(
+                block,
+                atOffset: 0,
+                lengthAtOffsetOut: nil,
+                totalLengthOut: nil,
+                dataPointerOut: &rawPtr
+            )
+            guard ptrStatus == noErr, let charPtr = rawPtr else { break }
+
+            let floatPtr = UnsafeMutableRawPointer(charPtr).assumingMemoryBound(to: Float.self)
+            let active = sc_audio_pull_pcm(floatPtr, UInt32(samplesPerBuffer))
+            silentCount = active ? 0 : (silentCount + 1)
+
+            if silentCount >= idleBuffersBeforePause {
+                running = false
+                renderer.stopRequestingMediaData()
+                synchronizer.rate = 0
+                renderer.flush()
+                sampleTime = 0
+                break
+            }
+
+            var sampleBuf: CMSampleBuffer?
+            let pts = CMTime(value: sampleTime, timescale: sampleRate)
+            let sbStatus = CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+                allocator: kCFAllocatorDefault,
+                dataBuffer: block,
+                formatDescription: formatDescription,
+                sampleCount: framesPerBuffer,
+                presentationTimeStamp: pts,
+                packetDescriptions: nil,
+                sampleBufferOut: &sampleBuf
+            )
+            guard sbStatus == noErr, let sb = sampleBuf else { break }
+
+            sampleTime += Int64(framesPerBuffer)
+            renderer.enqueue(sb)
+        }
+    }
+}

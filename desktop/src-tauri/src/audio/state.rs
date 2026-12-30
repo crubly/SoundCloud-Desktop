@@ -6,10 +6,36 @@ use rodio::mixer::Mixer;
 use rodio::Player;
 
 use crate::audio::analyser::AnalyserBuffer;
+#[cfg(not(all(target_os = "macos", feature = "native")))]
 use crate::audio::device::open_device_sink;
 use crate::audio::types::{
     AudioThreadCmd, EqParams, FloatingCommentEvent, LyricsTimingLine, MediaCmd,
 };
+
+#[cfg(all(target_os = "macos", feature = "native"))]
+static MACOS_MIXER_SOURCE: std::sync::OnceLock<Mutex<rodio::mixer::MixerSource>> =
+    std::sync::OnceLock::new();
+
+#[cfg(all(target_os = "macos", feature = "native"))]
+pub fn pull_macos_pcm(out: &mut [f32]) -> bool {
+    let Some(lock) = MACOS_MIXER_SOURCE.get() else {
+        out.fill(0.0);
+        return false;
+    };
+    let Ok(mut src) = lock.lock() else {
+        out.fill(0.0);
+        return false;
+    };
+    let mut active = false;
+    for slot in out.iter_mut() {
+        let s = src.next().unwrap_or(0.0);
+        if s.abs() > 1e-7 {
+            active = true;
+        }
+        *slot = s;
+    }
+    active
+}
 
 pub struct LyricsTimelineState {
     pub lines: Vec<LyricsTimingLine>,
@@ -88,57 +114,90 @@ pub fn init() -> AudioState {
     std::thread::Builder::new()
         .name("audio-output".into())
         .spawn(move || {
-            let cmd_tx = cmd_tx_for_thread;
-            let reconnected = reconnected_for_thread;
-            let error_flag = error_flag_for_thread;
-            let mut device_sink =
-                open_device_sink(None, &cmd_tx, &error_flag).expect("no audio output device");
-            let shared_mixer = Arc::new(Mutex::new(device_sink.mixer().clone()));
-            mixer_tx.send(shared_mixer.clone()).ok();
+            #[cfg(all(target_os = "macos", feature = "native"))]
+            {
+                let _ = (cmd_tx_for_thread, error_flag_for_thread);
+                let reconnected = reconnected_for_thread;
+                let (mixer, source) = rodio::mixer::mixer(
+                    std::num::NonZero::new(2).unwrap(),
+                    std::num::NonZero::new(48_000).unwrap(),
+                );
+                let _ = MACOS_MIXER_SOURCE.set(Mutex::new(source));
+                let shared_mixer = Arc::new(Mutex::new(mixer.clone()));
+                mixer_tx.send(shared_mixer.clone()).ok();
 
-            loop {
-                match cmd_rx.recv() {
-                    Ok(AudioThreadCmd::SwitchDevice { name, reply }) => {
-                        drop(device_sink);
+                loop {
+                    match cmd_rx.recv() {
+                        Ok(AudioThreadCmd::SwitchDevice { name, reply }) => {
+                            crate::native::ffi::emit_audio_event(
+                                "audio:output_device",
+                                &serde_json::to_string(&name).unwrap_or_else(|_| "null".into()),
+                            );
+                            reply.send(Ok(mixer.clone())).ok();
+                        }
+                        Ok(AudioThreadCmd::Reconnect) => {
+                            crate::native::ffi::emit_audio_event("audio:wake", "true");
+                            reconnected.store(true, std::sync::atomic::Ordering::Release);
+                        }
+                        Err(_) => break,
+                    }
+                }
+            }
 
-                        match open_device_sink(name.as_deref(), &cmd_tx, &error_flag) {
-                            Ok(new_sink) => {
-                                let mixer = new_sink.mixer().clone();
-                                *shared_mixer.lock().unwrap() = mixer.clone();
-                                device_sink = new_sink;
-                                reply.send(Ok(mixer)).ok();
-                            }
-                            Err(error) => {
-                                device_sink = open_device_sink(None, &cmd_tx, &error_flag)
-                                    .expect("no audio output device");
-                                *shared_mixer.lock().unwrap() = device_sink.mixer().clone();
-                                reply.send(Err(error)).ok();
+            #[cfg(not(all(target_os = "macos", feature = "native")))]
+            {
+                let cmd_tx = cmd_tx_for_thread;
+                let reconnected = reconnected_for_thread;
+                let error_flag = error_flag_for_thread;
+                let mut device_sink =
+                    open_device_sink(None, &cmd_tx, &error_flag).expect("no audio output device");
+                let shared_mixer = Arc::new(Mutex::new(device_sink.mixer().clone()));
+                mixer_tx.send(shared_mixer.clone()).ok();
+
+                loop {
+                    match cmd_rx.recv() {
+                        Ok(AudioThreadCmd::SwitchDevice { name, reply }) => {
+                            drop(device_sink);
+
+                            match open_device_sink(name.as_deref(), &cmd_tx, &error_flag) {
+                                Ok(new_sink) => {
+                                    let mixer = new_sink.mixer().clone();
+                                    *shared_mixer.lock().unwrap() = mixer.clone();
+                                    device_sink = new_sink;
+                                    reply.send(Ok(mixer)).ok();
+                                }
+                                Err(error) => {
+                                    device_sink = open_device_sink(None, &cmd_tx, &error_flag)
+                                        .expect("no audio output device");
+                                    *shared_mixer.lock().unwrap() = device_sink.mixer().clone();
+                                    reply.send(Err(error)).ok();
+                                }
                             }
                         }
-                    }
-                    Ok(AudioThreadCmd::Reconnect) => {
-                        eprintln!("[audio] device invalidated, reconnecting...");
-                        std::thread::sleep(Duration::from_millis(500));
+                        Ok(AudioThreadCmd::Reconnect) => {
+                            eprintln!("[audio] device invalidated, reconnecting...");
+                            std::thread::sleep(Duration::from_millis(500));
 
-                        drop(device_sink);
-                        match open_device_sink(None, &cmd_tx, &error_flag) {
-                            Ok(new_sink) => {
-                                *shared_mixer.lock().unwrap() = new_sink.mixer().clone();
-                                device_sink = new_sink;
-                                reconnected.store(true, std::sync::atomic::Ordering::Release);
-                                eprintln!("[audio] reconnected successfully");
-                            }
-                            Err(error) => {
-                                eprintln!("[audio] reconnect failed: {error}, retrying...");
-                                std::thread::sleep(Duration::from_secs(1));
-                                device_sink = open_device_sink(None, &cmd_tx, &error_flag)
-                                    .expect("no audio output device");
-                                *shared_mixer.lock().unwrap() = device_sink.mixer().clone();
-                                reconnected.store(true, std::sync::atomic::Ordering::Release);
+                            drop(device_sink);
+                            match open_device_sink(None, &cmd_tx, &error_flag) {
+                                Ok(new_sink) => {
+                                    *shared_mixer.lock().unwrap() = new_sink.mixer().clone();
+                                    device_sink = new_sink;
+                                    reconnected.store(true, std::sync::atomic::Ordering::Release);
+                                    eprintln!("[audio] reconnected successfully");
+                                }
+                                Err(error) => {
+                                    eprintln!("[audio] reconnect failed: {error}, retrying...");
+                                    std::thread::sleep(Duration::from_secs(1));
+                                    device_sink = open_device_sink(None, &cmd_tx, &error_flag)
+                                        .expect("no audio output device");
+                                    *shared_mixer.lock().unwrap() = device_sink.mixer().clone();
+                                    reconnected.store(true, std::sync::atomic::Ordering::Release);
+                                }
                             }
                         }
+                        Err(_) => break,
                     }
-                    Err(_) => break,
                 }
             }
         })

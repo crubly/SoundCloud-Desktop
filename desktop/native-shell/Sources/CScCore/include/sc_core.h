@@ -25,3 +25,7 @@ void sc_core_invoke(uint64_t req_id, const char *cmd, const char *args_json);
 
 /// Webview notifications back into the core (`loaded`, `title`).
 void sc_core_webview_event(const char *label, const char *kind, const char *payload);
+
+/// Pull interleaved stereo 48kHz f32 PCM from the Rust mixer (macOS spatial audio).
+/// Returns true if any non-silent audio was produced.
+bool sc_audio_pull_pcm(float *out, uint32_t sample_count);

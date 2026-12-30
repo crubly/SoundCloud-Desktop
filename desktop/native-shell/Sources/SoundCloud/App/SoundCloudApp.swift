@@ -45,6 +45,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             WebviewHost.shared.install()
         }
         CoreBridge.shared.start()
+        if !AppBoot.headless {
+            SpatialAudioOutput.shared.start()
+        }
     }
 
     /// One process per data dir: a second launch focuses the running copy and

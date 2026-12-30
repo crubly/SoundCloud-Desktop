@@ -75,6 +75,12 @@ fn set_pos_anchor(state: &AudioState, source: f64, output: f64) {
     *state.pos_anchor.lock().unwrap() = (source.max(0.0), output.max(0.0));
 }
 
+#[inline]
+fn wake_macos_audio() {
+    #[cfg(all(target_os = "macos", feature = "native"))]
+    crate::native::ffi::emit_audio_event("audio:wake", "true");
+}
+
 fn commit_loaded_track(
     state: &AudioState,
     bytes: Vec<u8>,
@@ -90,6 +96,7 @@ fn commit_loaded_track(
     state.has_track.store(true, Ordering::Relaxed);
     state.ended_notified.store(false, Ordering::Relaxed);
     state.device_error.store(false, Ordering::Relaxed);
+    wake_macos_audio();
 }
 
 // Все 9 параметров — это один build шаг плеера: mixer/volume/normalization-кеш
@@ -341,6 +348,7 @@ pub fn play(state: State<'_, AudioState>) {
         && let Some(ref player) = *player {
             player.play();
         }
+    wake_macos_audio();
 }
 
 pub fn pause(state: State<'_, AudioState>) {
@@ -626,6 +634,7 @@ pub async fn preview_play(
         .await
         .map_err(|e| format!("preview decode task failed: {e}"))??;
     player.play();
+    wake_macos_audio();
 
     let mut preview = state.preview.lock().unwrap();
     // A newer hover already installed its preview — drop this stale decode.
