@@ -16,6 +16,7 @@ final class SpatialAudioOutput: @unchecked Sendable {
     private let channels: UInt32 = 2
     private let framesPerBuffer: Int = 1024
     private let samplesPerBuffer: Int = 2048
+    private let maxAheadSecs: Double = 0.125
     private let idleBuffersBeforePause: Int = 96
 
     private let queue = DispatchQueue(label: "com.soundcloud.spatial-audio", qos: .userInteractive)
@@ -26,7 +27,9 @@ final class SpatialAudioOutput: @unchecked Sendable {
     private var running = false
     private var silentCount = 0
     private var sampleTime: Int64 = 0
+    private var feedTimer: DispatchSourceTimer?
     private var wakeSub: CoreBridge.Subscription?
+    private var flushSub: CoreBridge.Subscription?
     private var deviceSub: CoreBridge.Subscription?
     private var flushObserver: NSObjectProtocol?
 
@@ -70,6 +73,9 @@ final class SpatialAudioOutput: @unchecked Sendable {
         wakeSub = CoreBridge.shared.on("audio:wake") { [weak self] _ in
             self?.wake()
         }
+        flushSub = CoreBridge.shared.on("audio:flush") { [weak self] _ in
+            self?.flush()
+        }
         deviceSub = CoreBridge.shared.on("audio:output_device") { [weak self] data in
             let raw = (try? JSONDecoder().decode(String?.self, from: data)) ?? nil
             let uid = raw.flatMap { s -> String? in
@@ -89,6 +95,7 @@ final class SpatialAudioOutput: @unchecked Sendable {
             guard let self else { return }
             self.queue.async {
                 self.sampleTime = 0
+                sc_audio_set_latency_ms(0)
                 self.synchronizer.setRate(self.running ? 1.0 : 0.0, time: .zero)
                 if self.running {
                     self.renderer.requestMediaDataWhenReady(on: self.queue) { [weak self] in
@@ -107,16 +114,63 @@ final class SpatialAudioOutput: @unchecked Sendable {
             if self.running { return }
             self.running = true
             self.sampleTime = 0
+            sc_audio_set_latency_ms(0)
             self.renderer.flush()
             self.synchronizer.setRate(1.0, time: .zero)
+            self.startTimer()
             self.renderer.requestMediaDataWhenReady(on: self.queue) { [weak self] in
                 self?.feed()
             }
         }
     }
 
+    func flush() {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.running = false
+            self.silentCount = 0
+            self.stopTimer()
+            self.renderer.stopRequestingMediaData()
+            self.synchronizer.rate = 0
+            self.renderer.flush()
+            self.sampleTime = 0
+            sc_audio_set_latency_ms(0)
+        }
+    }
+
+    private func startTimer() {
+        stopTimer()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + .milliseconds(25), repeating: .milliseconds(25))
+        timer.setEventHandler { [weak self] in
+            guard let self, self.running else { return }
+            self.feed()
+            self.updateLatency()
+        }
+        timer.resume()
+        feedTimer = timer
+    }
+
+    private func stopTimer() {
+        feedTimer?.cancel()
+        feedTimer = nil
+    }
+
+    private func updateLatency() {
+        let queued = Double(sampleTime) / Double(sampleRate)
+        let played = max(0.0, CMTimeGetSeconds(synchronizer.currentTime()))
+        let ms = UInt32(max(0.0, min(10_000.0, (queued - played) * 1000.0)))
+        sc_audio_set_latency_ms(ms)
+    }
+
     private func feed() {
         while running && renderer.isReadyForMoreMediaData {
+            let queued = Double(sampleTime) / Double(sampleRate)
+            let played = max(0.0, CMTimeGetSeconds(synchronizer.currentTime()))
+            if queued - played >= maxAheadSecs {
+                break
+            }
+
             let byteCount = samplesPerBuffer * MemoryLayout<Float>.size
             var blockBuf: CMBlockBuffer?
             let blockStatus = CMBlockBufferCreateWithMemoryBlock(
@@ -151,11 +205,13 @@ final class SpatialAudioOutput: @unchecked Sendable {
 
             if silentCount >= idleBuffersBeforePause {
                 running = false
+                stopTimer()
                 renderer.stopRequestingMediaData()
                 synchronizer.rate = 0
                 renderer.flush()
                 sampleTime = 0
-                break
+                sc_audio_set_latency_ms(0)
+                return
             }
 
             var sampleBuf: CMSampleBuffer?
@@ -174,5 +230,6 @@ final class SpatialAudioOutput: @unchecked Sendable {
             sampleTime += Int64(framesPerBuffer)
             renderer.enqueue(sb)
         }
+        updateLatency()
     }
 }

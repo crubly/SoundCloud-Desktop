@@ -197,3 +197,12 @@ pub unsafe extern "C" fn sc_audio_pull_pcm(out: *mut f32, sample_count: u32) -> 
         false
     }
 }
+
+/// Report current queued-but-unplayed `AVSampleBufferAudioRenderer` latency in ms.
+#[unsafe(no_mangle)]
+pub extern "C" fn sc_audio_set_latency_ms(ms: u32) {
+    #[cfg(all(target_os = "macos", feature = "native"))]
+    crate::audio::state::set_macos_latency_ms(ms);
+    #[cfg(not(all(target_os = "macos", feature = "native")))]
+    let _ = ms;
+}

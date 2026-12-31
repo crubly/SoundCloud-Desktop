@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, RwLock};
+#[cfg(not(all(target_os = "macos", feature = "native")))]
 use std::time::Duration;
 
 use rodio::mixer::Mixer;
@@ -15,6 +16,19 @@ use crate::audio::types::{
 #[cfg(all(target_os = "macos", feature = "native"))]
 static MACOS_MIXER_SOURCE: std::sync::OnceLock<Mutex<rodio::mixer::MixerSource>> =
     std::sync::OnceLock::new();
+
+#[cfg(all(target_os = "macos", feature = "native"))]
+static MACOS_LATENCY_MS: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(all(target_os = "macos", feature = "native"))]
+pub fn set_macos_latency_ms(ms: u32) {
+    MACOS_LATENCY_MS.store(ms as u64, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(all(target_os = "macos", feature = "native"))]
+pub fn macos_latency_secs() -> f64 {
+    MACOS_LATENCY_MS.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1000.0
+}
 
 #[cfg(all(target_os = "macos", feature = "native"))]
 pub fn pull_macos_pcm(out: &mut [f32]) -> bool {

@@ -29,3 +29,6 @@ void sc_core_webview_event(const char *label, const char *kind, const char *payl
 /// Pull interleaved stereo 48kHz f32 PCM from the Rust mixer (macOS spatial audio).
 /// Returns true if any non-silent audio was produced.
 bool sc_audio_pull_pcm(float *out, uint32_t sample_count);
+
+/// Report current queued-but-unplayed AVSampleBufferAudioRenderer latency in ms.
+void sc_audio_set_latency_ms(uint32_t ms);

@@ -66,7 +66,10 @@ pub fn current_rate(state: &AudioState) -> f64 {
 pub fn source_pos(state: &AudioState, player: &rodio::Player) -> f64 {
     let rate = current_rate(state);
     let (src_anchor, out_anchor) = *state.pos_anchor.lock().unwrap();
-    (src_anchor + (player.get_pos().as_secs_f64() - out_anchor) * rate).max(0.0)
+    let raw_src = src_anchor + (player.get_pos().as_secs_f64() - out_anchor) * rate;
+    #[cfg(all(target_os = "macos", feature = "native"))]
+    let raw_src = raw_src - crate::audio::state::macos_latency_secs() * rate;
+    raw_src.max(0.0)
 }
 
 /// Re-base the integrator so subsequent get_pos() readings map to source `source`.
@@ -79,6 +82,15 @@ fn set_pos_anchor(state: &AudioState, source: f64, output: f64) {
 fn wake_macos_audio() {
     #[cfg(all(target_os = "macos", feature = "native"))]
     crate::native::ffi::emit_audio_event("audio:wake", "true");
+}
+
+#[inline]
+fn flush_macos_audio() {
+    #[cfg(all(target_os = "macos", feature = "native"))]
+    {
+        crate::audio::state::set_macos_latency_ms(0);
+        crate::native::ffi::emit_audio_event("audio:flush", "true");
+    }
 }
 
 fn commit_loaded_track(
@@ -96,6 +108,7 @@ fn commit_loaded_track(
     state.has_track.store(true, Ordering::Relaxed);
     state.ended_notified.store(false, Ordering::Relaxed);
     state.device_error.store(false, Ordering::Relaxed);
+    flush_macos_audio();
     wake_macos_audio();
 }
 
@@ -356,6 +369,7 @@ pub fn pause(state: State<'_, AudioState>) {
         && let Some(ref player) = *player {
             player.pause();
         }
+    flush_macos_audio();
 }
 
 pub fn stop(state: State<'_, AudioState>) {
@@ -368,11 +382,26 @@ pub fn stop(state: State<'_, AudioState>) {
     if let Ok(mut bytes) = state.source_bytes.try_lock() {
         *bytes = None;
     }
+    flush_macos_audio();
 }
 
 pub fn seek(position: f64, state: State<'_, AudioState>) -> Result<(), String> {
     suppress_ended_temporarily(&state);
-    seek_to(&state, position)
+    let res = seek_to(&state, position);
+    if res.is_ok() {
+        let paused = state
+            .player
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|p| p.is_paused())
+            .unwrap_or(false);
+        flush_macos_audio();
+        if !paused {
+            wake_macos_audio();
+        }
+    }
+    res
 }
 
 /// Seek to `position` (source seconds), trying an in-place decoder seek first and
