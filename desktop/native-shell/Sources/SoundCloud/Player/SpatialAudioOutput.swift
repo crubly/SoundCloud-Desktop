@@ -81,10 +81,18 @@ final class SpatialAudioOutput: @unchecked Sendable {
             let uid = raw.flatMap { s -> String? in
                 let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
                 if trimmed.isEmpty { return nil }
-                return trimmed.hasPrefix("CoreAudio:") ? String(trimmed.dropFirst("CoreAudio:".count)) : trimmed
+                let clean = trimmed.hasPrefix("CoreAudio:") ? String(trimmed.dropFirst("CoreAudio:".count)) : trimmed
+                return Self.resolveValidDeviceUID(clean)
             }
             self?.queue.async {
-                self?.renderer.audioOutputDeviceUniqueID = uid
+                guard let self else { return }
+                if self.renderer.audioOutputDeviceUniqueID != uid {
+                    // Only assign a non-nil validated CoreAudio UID; setting nil when
+                    // already nil (or during AirPods route teardown) throws NSInvalidArgumentException.
+                    if let uid {
+                        self.renderer.audioOutputDeviceUniqueID = uid
+                    }
+                }
             }
         }
         flushObserver = NotificationCenter.default.addObserver(
@@ -231,5 +239,40 @@ final class SpatialAudioOutput: @unchecked Sendable {
             renderer.enqueue(sb)
         }
         updateLatency()
+    }
+
+    /// Validates that `candidate` matches an existing CoreAudio output device UID
+    /// so `AVSampleBufferAudioRenderer.audioOutputDeviceUniqueID` never throws `NSInvalidArgumentException`.
+    private static func resolveValidDeviceUID(_ candidate: String) -> String? {
+        var propAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var dataSize: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &propAddr, 0, nil, &dataSize) == noErr,
+              dataSize > 0 else { return nil }
+        let count = Int(dataSize) / MemoryLayout<AudioDeviceID>.size
+        var devices = [AudioDeviceID](repeating: 0, count: count)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &propAddr, 0, nil, &dataSize, &devices) == noErr else {
+            return nil
+        }
+        var uidAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceUID,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        for dev in devices {
+            var uidRef: Unmanaged<CFString>?
+            var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            if AudioObjectGetPropertyData(dev, &uidAddr, 0, nil, &size, &uidRef) == noErr,
+               let cfStr = uidRef?.takeRetainedValue() {
+                let uid = cfStr as String
+                if uid == candidate {
+                    return uid
+                }
+            }
+        }
+        return nil
     }
 }
