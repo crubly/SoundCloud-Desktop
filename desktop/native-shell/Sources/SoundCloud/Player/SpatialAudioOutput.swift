@@ -16,14 +16,17 @@ final class SpatialAudioOutput: @unchecked Sendable {
     private let channels: UInt32 = 2
     private let framesPerBuffer: Int = 1024
     private let samplesPerBuffer: Int = 2048
-    private let maxAheadSecs: Double = 0.125
+    /// 350 ms lookahead satisfies Bluetooth A2DP / Off / Fixed AirPods buffering
+    /// while `updateLatency()` compensates the queued tail for smooth lyrics.
+    private let maxAheadSecs: Double = 0.35
     private let idleBuffersBeforePause: Int = 96
 
     private let queue = DispatchQueue(label: "com.soundcloud.spatial-audio", qos: .userInteractive)
-    private let renderer = AVSampleBufferAudioRenderer()
+    private var renderer = AVSampleBufferAudioRenderer()
     private let synchronizer = AVSampleBufferRenderSynchronizer()
     private let formatDescription: CMAudioFormatDescription
 
+    private var currentDeviceUID: String?
     private var running = false
     private var silentCount = 0
     private var sampleTime: Int64 = 0
@@ -65,8 +68,56 @@ final class SpatialAudioOutput: @unchecked Sendable {
         precondition(status == noErr && desc != nil, "Failed to create CMAudioFormatDescription: \(status)")
         self.formatDescription = desc!
 
+        attachRenderer()
+    }
+
+    private func attachRenderer() {
+        if let flushObserver {
+            NotificationCenter.default.removeObserver(flushObserver)
+            self.flushObserver = nil
+        }
         renderer.allowedAudioSpatializationFormats = .monoAndStereo
+        if let uid = currentDeviceUID {
+            renderer.audioOutputDeviceUniqueID = uid
+        }
         synchronizer.addRenderer(renderer)
+
+        flushObserver = NotificationCenter.default.addObserver(
+            forName: .AVSampleBufferAudioRendererWasFlushedAutomatically,
+            object: renderer,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.queue.async {
+                self.sampleTime = 0
+                sc_audio_set_latency_ms(0)
+                self.synchronizer.setRate(self.running ? 1.0 : 0.0, time: .zero)
+                if self.running {
+                    self.renderer.requestMediaDataWhenReady(on: self.queue) { [weak self] in
+                        self?.feed()
+                    }
+                }
+            }
+        }
+    }
+
+    private func rebuildRendererIfFailed() -> Bool {
+        guard renderer.status == .failed else { return false }
+        NSLog("[spatial-audio] renderer failed (%@), rebuilding", renderer.error?.localizedDescription ?? "unknown")
+        renderer.stopRequestingMediaData()
+        renderer.flush()
+        synchronizer.removeRenderer(renderer, at: .invalid)
+        renderer = AVSampleBufferAudioRenderer()
+        sampleTime = 0
+        sc_audio_set_latency_ms(0)
+        attachRenderer()
+        if running {
+            synchronizer.setRate(1.0, time: .zero)
+            renderer.requestMediaDataWhenReady(on: queue) { [weak self] in
+                self?.feed()
+            }
+        }
+        return true
     }
 
     func start() {
@@ -86,28 +137,12 @@ final class SpatialAudioOutput: @unchecked Sendable {
             }
             self?.queue.async {
                 guard let self else { return }
+                self.currentDeviceUID = uid
                 if self.renderer.audioOutputDeviceUniqueID != uid {
                     // Only assign a non-nil validated CoreAudio UID; setting nil when
                     // already nil (or during AirPods route teardown) throws NSInvalidArgumentException.
                     if let uid {
                         self.renderer.audioOutputDeviceUniqueID = uid
-                    }
-                }
-            }
-        }
-        flushObserver = NotificationCenter.default.addObserver(
-            forName: .AVSampleBufferAudioRendererWasFlushedAutomatically,
-            object: renderer,
-            queue: nil
-        ) { [weak self] _ in
-            guard let self else { return }
-            self.queue.async {
-                self.sampleTime = 0
-                sc_audio_set_latency_ms(0)
-                self.synchronizer.setRate(self.running ? 1.0 : 0.0, time: .zero)
-                if self.running {
-                    self.renderer.requestMediaDataWhenReady(on: self.queue) { [weak self] in
-                        self?.feed()
                     }
                 }
             }
@@ -119,6 +154,7 @@ final class SpatialAudioOutput: @unchecked Sendable {
         queue.async { [weak self] in
             guard let self else { return }
             self.silentCount = 0
+            _ = self.rebuildRendererIfFailed()
             if self.running { return }
             self.running = true
             self.sampleTime = 0
@@ -152,6 +188,7 @@ final class SpatialAudioOutput: @unchecked Sendable {
         timer.schedule(deadline: .now() + .milliseconds(25), repeating: .milliseconds(25))
         timer.setEventHandler { [weak self] in
             guard let self, self.running else { return }
+            if self.rebuildRendererIfFailed() { return }
             self.feed()
             self.updateLatency()
         }
@@ -164,17 +201,23 @@ final class SpatialAudioOutput: @unchecked Sendable {
         feedTimer = nil
     }
 
+    private func playedSeconds() -> Double {
+        let secs = CMTimeGetSeconds(synchronizer.currentTime())
+        return secs.isFinite && secs > 0 ? secs : 0.0
+    }
+
     private func updateLatency() {
         let queued = Double(sampleTime) / Double(sampleRate)
-        let played = max(0.0, CMTimeGetSeconds(synchronizer.currentTime()))
+        let played = playedSeconds()
         let ms = UInt32(max(0.0, min(10_000.0, (queued - played) * 1000.0)))
         sc_audio_set_latency_ms(ms)
     }
 
     private func feed() {
+        if rebuildRendererIfFailed() { return }
         while running && renderer.isReadyForMoreMediaData {
             let queued = Double(sampleTime) / Double(sampleRate)
-            let played = max(0.0, CMTimeGetSeconds(synchronizer.currentTime()))
+            let played = playedSeconds()
             if queued - played >= maxAheadSecs {
                 break
             }
